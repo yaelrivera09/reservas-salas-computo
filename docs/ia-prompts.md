@@ -52,7 +52,6 @@ Formato por entrada: **Prompt** → **Qué generó** → **Qué corregí/acepté
 - **Generó:** propuesta de stack, flujo de ramas/PRs, reglas de negocio y edge cases.
 - **Decisión:** stack acotado a Express + Prisma + SQLite + React/Vite; SQLite no tiene exclusion constraint, así que el solapamiento se valida en transacción.
 
-<<<<<<< HEAD
 ## 16. Rediseño: liquid glass, verde bosque + crema, día/noche (feat/tema-liquid-glass)
 - **Pedido:** diseño minimalista con *liquid glass*, verde bosque + crema, con elección de modo día o noche.
 - **Decisiones mías:**
