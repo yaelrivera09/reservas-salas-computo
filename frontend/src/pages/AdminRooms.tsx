@@ -1,5 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { api, ApiError, type Equipment, type EquipmentStatus, type Hour, type Room } from '../api';
+import { parseBlocking } from '../blocking';
 import EquipmentMatrix, { STATUS_LABEL } from '../components/EquipmentMatrix';
 import { useNotify } from '../components/notify';
 import { Alert, Field, Modal, useLoad } from '../components/ui';
@@ -49,7 +50,11 @@ export default function AdminRooms() {
       return true;
     } catch (e) {
       reload();
-      await notify.error(e, { title: `No se pudo completar: ${okTitle.charAt(0).toLowerCase()}${okTitle.slice(1)}` });
+      // El 409 de «desactivar» y de «cambiar horario» trae las reservas afectadas: la alerta las lista.
+      const blocked = e instanceof ApiError && e.status === 409 && parseBlocking(e.details);
+      await notify.error(e, {
+        title: blocked ? 'Hay reservas futuras afectadas' : `No se pudo completar: ${okTitle.charAt(0).toLowerCase()}${okTitle.slice(1)}`,
+      });
       return false;
     }
   };
