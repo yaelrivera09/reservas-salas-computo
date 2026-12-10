@@ -1,56 +1,105 @@
 ﻿# Reservas de Salas de Cómputo
 
-API REST (Express + Prisma + SQLite) e interfaz (React + Vite) para gestionar reservas de salas de cómputo y sus equipos.
+API REST y interfaz web para gestionar la reserva de salas de cómputo y sus equipos: alta de salas con horario de operación, equipos por sala, y reservas con validación de horarios, solapamientos y permisos por rol.
 
-> Documentación en construcción: el esquema de BD, el diagrama de flujo y las decisiones de diseño se agregan en PRs posteriores.
+**Stack:** Node.js · Express · Prisma · SQLite · TypeScript · React · Vite · Vitest/Supertest · GitHub Actions.
 
-## Estructura
+## Contenido
 
-```
-backend/   API Express + TypeScript (Vitest + Supertest)
-frontend/  React + Vite + TypeScript
-docs/      Esquema de BD, diagrama de flujo, prompts de IA
-```
-
-## Base de datos
-
-Esquema, diagrama ER y reglas de solapamiento en [docs/schema.md](docs/schema.md).
+1. [Levantar el proyecto](#levantar-el-proyecto)
+2. [Diagrama de flujo](#diagrama-de-flujo)
+3. [Base de datos](#base-de-datos)
+4. [Decisiones de diseño](#decisiones-de-diseño)
+5. [API](#api)
+6. [Reglas de las reservas y casos límite](#reglas-de-las-reservas-y-casos-límite)
+7. [Interfaz](#interfaz)
+8. [Pruebas](#pruebas)
+9. [Cómo usé la IA](#cómo-usé-la-ia)
+10. [Flujo de trabajo en GitHub](#flujo-de-trabajo-en-github)
+11. [Limitaciones y mejoras futuras](#limitaciones-y-mejoras-futuras)
 
 ## Levantar el proyecto
 
-Requisitos: Node.js 22+.
+Requisitos: **Node.js 22 o superior** y npm. No se necesita instalar ninguna base de datos (SQLite es un archivo local).
 
 ```bash
+git clone https://github.com/yaelrivera09/reservas-salas-computo.git
+cd reservas-salas-computo
 npm install
-cp backend/.env.example backend/.env      # en PowerShell: Copy-Item backend/.env.example backend/.env
-npm run db:migrate -w backend             # crea la BD SQLite y genera Prisma Client
-npm run db:seed -w backend                # usuarios demo (admin@salas.local / Admin1234)
-npm run dev:api   # API en http://localhost:3000  (GET /api/health)
-npm run dev:web   # UI en http://localhost:5173 (proxy /api -> :3000)
+
+# Configuración (en PowerShell: Copy-Item backend/.env.example backend/.env)
+cp backend/.env.example backend/.env
+
+# Base de datos: crea el archivo SQLite, aplica las migraciones y genera Prisma Client
+npm run db:migrate -w backend
+
+# Datos de demostración: 2 usuarios y 2 salas con equipos y horarios
+npm run db:seed -w backend
+
+# En dos terminales:
+npm run dev:api   # API  → http://localhost:3000  (GET /api/health)
+npm run dev:web   # UI   → http://localhost:5173  (Vite hace proxy de /api al puerto 3000)
 ```
 
-## Scripts
+Usuarios de demostración (solo para desarrollo; cámbialos fuera de él):
 
-| Comando         | Descripción                        |
-| --------------- | ---------------------------------- |
-| `npm run lint`  | ESLint sobre backend y frontend    |
-| `npm run build` | Compila backend y frontend         |
-| `npm test`      | Tests del backend                  |
+| Rol | Correo | Contraseña |
+| --- | --- | --- |
+| Administrador | `admin@salas.local` | `Admin1234` |
+| Usuario | `usuario@salas.local` | `Usuario1234` |
 
-## Interfaz
+Cualquiera puede además registrarse desde la pantalla de login; el registro público siempre crea rol `USER`.
 
-React + Vite (sin librerías de UI ni router, para mantenerla ligera). Navegación según el rol:
+Variables de `backend/.env`: `DATABASE_URL` (ruta SQLite), `JWT_SECRET` (**cámbialo** en cualquier entorno compartido) y `PORT`.
 
-- **Todos:** *Salas* (horario y equipos), *Reservar* (sala completa o un equipo, con línea de tiempo de ocupación del día) y *Mis reservas* (editar horario, cancelar).
-- **ADMIN:** *Todas las reservas*, *Administrar salas* (datos, horario semanal, equipos y su estado) y *Usuarios* (cambiar rol).
+Otros comandos:
 
-Decisiones de la UI:
+| Comando | Descripción |
+| --- | --- |
+| `npm test` | Tests del backend (usa una BD SQLite aislada que se recrea en cada corrida) |
+| `npm run lint` | ESLint sobre backend y frontend |
+| `npm run build` | Compila backend y frontend |
 
-- Las horas se capturan y muestran en la **zona horaria de la sala**, no en la del navegador, porque es la zona en la que el servidor valida el horario de operación. La conversión usa `Intl` (probada con horario de verano).
-- Las reglas de negocio las decide el servidor; la UI solo muestra sus mensajes (409 solapamiento, 422 reglas), así no hay dos fuentes de verdad.
-- En desarrollo Vite hace proxy de `/api` al puerto 3000. Token JWT en `localStorage`; un 401 cierra la sesión.
+## Diagrama de flujo
+
+Diagrama hecho a mano de la lógica principal del proceso de reserva:
+
+![Diagrama de flujo del proceso de reserva](docs/diagrama-flujo.jpg)
+
+En palabras, `POST /api/reservations` sigue este orden y se detiene en el primer fallo:
+
+1. **Autenticación:** token válido y usuario existente (`401` si no).
+2. **Forma de los datos:** fechas ISO con zona, ids enteros (`400`).
+3. **Reglas de fecha:** fin > inicio, no en el pasado, 15 min–4 h, hasta 90 días de anticipación (`422`).
+4. **Sala y equipo:** sala activa; equipo de esa sala y `AVAILABLE` (`404`/`422`).
+5. **Horario de operación** en la zona de la sala: día abierto, dentro de apertura–cierre, sin cruzar medianoche (`422`).
+6. **Solapamiento** con reservas activas, dentro de una transacción con exclusión mutua (`409`).
+7. **Se crea** la reserva `ACTIVE` (`201`).
+
+## Base de datos
+
+Cinco tablas (`User`, `Room`, `Equipment`, `OperatingHour`, `Reservation`) con diagrama ER, restricciones y razonamiento en **[docs/schema.md](docs/schema.md)**. La fuente de verdad es [`backend/prisma/schema.prisma`](backend/prisma/schema.prisma); las migraciones están versionadas en `backend/prisma/migrations`.
+
+## Decisiones de diseño
+
+| Decisión | Por qué |
+| --- | --- |
+| **SQLite + Prisma** | Cero instalación para quien evalúe; Prisma da tipado, migraciones y transacciones. El costo es que SQLite no tiene *exclusion constraints* (ver abajo). |
+| **Intervalos `[inicio, fin)`** | Dos reservas contiguas (10–12 y 12–13) no chocan; es la convención estándar y evita falsos conflictos. |
+| **Sala completa y equipo en la misma tabla** (`equipmentId` nulo = sala completa) | Un solo modelo y una sola consulta de solapamiento; una sala completa bloquea sus equipos y viceversa. |
+| **Fechas en UTC, horario en la zona de la sala** | Cada sala tiene su `timezone` IANA y el horario de apertura se evalúa en hora local con `Intl`, incluyendo horario de verano. La UI muestra también la hora de la sala, no la del navegador. |
+| **Validar y escribir bajo un candado en proceso + transacción** | Evita que dos peticiones simultáneas pasen la validación a la vez. Un test lo demuestra (y falla si se quita el candado). |
+| **Cancelación lógica** | Se conserva el historial; las canceladas no ocupan horario. No se borran salas/equipos con reservas: se desactivan o se dan de baja. |
+| **Rol leído de la BD en cada petición, no del token** | Un cambio de rol o una baja de usuario aplican de inmediato. |
+| **Registro público siempre `USER`** | El cliente no puede auto-asignarse `ADMIN`; los admins se asignan por otro admin o por el seed. |
+| **`404` en reservas ajenas** | No se revela que existen. El `409` por solapamiento devuelve solo el rango en conflicto, sin datos de otros usuarios. |
+| **Códigos HTTP con significado** | `400` formato · `422` regla de negocio · `409` conflicto de estado · `404` no existe · `403` sin permiso · `401` sin sesión. |
+| **Validación con Zod** | Un único lugar por endpoint para forma y tipos; errores de campo legibles. |
+| **La UI no duplica reglas** | Muestra los errores del servidor; así hay una sola fuente de verdad. |
 
 ## API
+
+Autenticación con `Authorization: Bearer <token>` (JWT, 8 h). Todas las rutas, salvo `register` y `login`, la requieren.
 
 | Método | Ruta | Acceso |
 | --- | --- | --- |
@@ -58,12 +107,12 @@ Decisiones de la UI:
 | POST | `/api/auth/login` | Público |
 | GET | `/api/users/me` | Autenticado |
 | GET | `/api/users` | `ADMIN` |
-| PATCH | `/api/users/:id/role` | `ADMIN` |
-
+| PATCH | `/api/users/:id/role` | `ADMIN` (no puede quitarse su propio rol) |
 | GET | `/api/rooms`, `/api/rooms/:id` | Autenticado (USER solo ve salas activas) |
 | POST | `/api/rooms` | `ADMIN` |
 | PATCH / DELETE | `/api/rooms/:id` | `ADMIN` (DELETE solo si no tiene equipos ni reservas) |
 | PUT | `/api/rooms/:id/hours` | `ADMIN` (reemplaza el horario semanal; días omitidos = cerrado) |
+| GET | `/api/rooms/:id/availability?from&to` | Autenticado. Horarios ocupados sin datos personales, máx. 31 días |
 | GET | `/api/rooms/:roomId/equipment`, `/api/equipment/:id` | Autenticado (USER no ve equipos `RETIRED`) |
 | POST | `/api/rooms/:roomId/equipment` | `ADMIN` |
 | PATCH / DELETE | `/api/equipment/:id` | `ADMIN` (mantenimiento/baja bloqueados con reservas futuras; DELETE solo sin reservas) |
@@ -71,21 +120,64 @@ Decisiones de la UI:
 | GET | `/api/reservations`, `/api/reservations/:id` | USER: solo las suyas. ADMIN: todas. Filtros: `roomId`, `equipmentId`, `status`, `from`, `to` (`userId` solo ADMIN) |
 | PATCH | `/api/reservations/:id` | Dueño o ADMIN. Cambia horario y/o notas |
 | POST | `/api/reservations/:id/cancel` | Dueño o ADMIN. Cancelación lógica |
-| GET | `/api/rooms/:id/availability?from&to` | Autenticado. Horarios ocupados (sin datos personales), máx. 31 días |
 
-### Reglas de las reservas
+Ejemplo:
 
-Códigos: `400` datos mal formados · `422` regla de negocio incumplida · `409` solapamiento o estado incompatible · `404` no existe (o no es tuya).
+```bash
+TOKEN=$(curl -s localhost:3000/api/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"usuario@salas.local","password":"Usuario1234"}' | node -pe 'JSON.parse(require("fs").readFileSync(0)).token')
+
+curl -s localhost:3000/api/reservations -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"roomId":1,"startAt":"2027-03-01T16:00:00Z","endAt":"2027-03-01T17:00:00Z"}'
+```
+
+## Reglas de las reservas y casos límite
 
 - Fechas ISO 8601 **con zona** (`2027-03-01T16:00:00Z`); se guardan en UTC.
 - Fin posterior al inicio, no en el pasado, de 15 min a 4 h, con hasta 90 días de anticipación.
 - Sala activa; equipo de esa sala y `AVAILABLE`.
-- Dentro del horario de operación **en la zona horaria de la sala**, el mismo día local (no cruza medianoche).
-- **Solapamiento:** intervalos `[inicio, fin)`, así que 10–12 y 12–13 no chocan. Una reserva de sala completa choca con cualquier reserva de la sala; una de equipo, con la sala completa o con ese equipo. Las canceladas no cuentan.
-- **Concurrencia:** validar y escribir ocurre dentro de una transacción con exclusión mutua en proceso; un test lanza 10 peticiones simultáneas al mismo horario y exactamente una se crea. Con varias instancias del servidor habría que reforzarlo en BD (en PostgreSQL, `EXCLUDE USING gist`).
+- Dentro del horario de operación **en la zona de la sala**, el mismo día local. Se compara con segundos: terminar a las 20:00:30 con cierre a las 20:00 se rechaza.
+- **Solapamiento:** una reserva de sala completa choca con cualquier reserva activa de la sala; una de equipo, con la sala completa o con ese mismo equipo. Las canceladas no cuentan.
+- **Editar** una reserva no choca consigo misma; no se edita una reserva ya iniciada, cancelada o cuyo equipo pasó a mantenimiento.
+- **Cancelar** dos veces o una reserva ya finalizada devuelve `409`.
+- Un equipo no puede pasar a mantenimiento/baja con reservas futuras activas; una sala o equipo con historial no se borra.
+- **Concurrencia:** 10 peticiones simultáneas al mismo horario producen exactamente 1 reserva y 9 respuestas `409`.
 
-Autenticación con `Authorization: Bearer <token>` (JWT). El rol se consulta en BD en cada petición.
+## Interfaz
 
-## Flujo de trabajo
+React + Vite, sin librerías de UI ni router (para mantenerla ligera y explicable). Navegación según el rol:
 
-`main` está protegida: solo se integra vía Pull Request (squash) desde ramas `feat/*`, `chore/*` o `docs/*`. CI corre lint, build y tests en cada PR.
+- **Todos:** *Salas* (horario y equipos), *Reservar* (sala completa o un equipo, con línea de tiempo de ocupación del día) y *Mis reservas* (editar horario, cancelar).
+- **ADMIN:** *Todas las reservas*, *Administrar salas* (datos, horario semanal, equipos y su estado) y *Usuarios* (cambiar rol).
+
+Token JWT en `localStorage`; un `401` cierra la sesión. Tema claro/oscuro según el sistema.
+
+## Pruebas
+
+```bash
+npm test
+```
+
+Tests de integración del backend (Vitest + Supertest) sobre una BD SQLite aislada: autenticación y permisos, CRUD de salas/horarios/equipos, validación de reservas, solapamientos (incluidos contiguos y sala completa vs. equipo), edición y cancelación, zonas horarias y concurrencia. El frontend se verificó manualmente en el navegador; no tiene tests automáticos.
+
+## Cómo usé la IA
+
+Usé Claude (Claude Code) como par de programación en todo el desarrollo, trabajando **una rama y un PR por funcionalidad**, con prompts acotados y revisando lo generado antes de aceptarlo. El registro completo, con el prompt, lo que generó y lo que corregí, está en **[docs/ia-prompts.md](docs/ia-prompts.md)**. Lo más relevante:
+
+- **Definir antes de programar:** se acordaron el stack, el flujo de ramas y las reglas de negocio/casos límite (solapamiento, zona horaria, concurrencia) antes de escribir código.
+- **Correcciones mías sobre lo generado:** el middleware de roles leía el rol del token (quedaba obsoleto tras un cambio de rol): ahora consulta la BD; el solapamiento y el horario se afinaron con casos límite (contiguos, segundos, medianoche, horario de verano); los números de serie vacíos chocaban con la restricción única.
+- **Verificar que los tests tienen dientes:** quité el candado de concurrencia a propósito y comprobé que el test fallaba; verifiqué la conversión de zonas horarias del cliente con casos de horario de verano en un script aparte.
+- **Errores propios, detectados y corregidos:** un commit mal etiquetado por un problema de comillas (se reescribió la rama antes de fusionar) y una restauración de archivo que corrompió acentos (se recuperó desde git). Quedaron anotados.
+- **Verificación real:** además de los tests, probé en el navegador el flujo completo contra el servidor en ejecución.
+
+## Flujo de trabajo en GitHub
+
+`main` está protegida: solo se integra vía Pull Request (squash merge) desde ramas por funcionalidad (`chore/setup`, `docs/schema`, `feat/auth-usuarios`, `feat/salas`, `feat/equipos`, `feat/reservas`, `feat/ui`, `docs/readme`). Nunca hay push directo a `main`. Cada rama tiene commits pequeños con mensajes en formato *Conventional Commits* y cada PR corre lint, build y tests en GitHub Actions.
+
+## Limitaciones y mejoras futuras
+
+- **Concurrencia con varias instancias:** el candado es en proceso. Con más de una instancia del servidor habría que reforzarlo en BD; en PostgreSQL, con `EXCLUDE USING gist` sobre `tstzrange`.
+- **Horarios:** un solo bloque por día y sin cruce de medianoche; los horarios partidos (p. ej. cierre a mediodía) o festivos quedan fuera.
+- **Sin tests automáticos del frontend** y sin recuperación de contraseña ni verificación de correo.
+- **Reservas recurrentes, notificaciones y reservar varios equipos a la vez** no están implementadas.
+- El token vive en `localStorage`; en producción convendría una cookie `HttpOnly` y HTTPS.
