@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest';
+import { clip, firstFreeSlot, hhmm, nextSlot, overlaps, selectionError, windowStart } from './slots';
+
+const h = (s: string) => {
+  const [a, b] = s.split(':').map(Number);
+  return a * 60 + b;
+};
+const iv = (a: string, b: string) => ({ start: h(a), end: h(b) });
+
+describe('nextSlot / windowStart', () => {
+  it('la siguiente franja es siempre posterior a la hora actual', () => {
+    expect(hhmm(nextSlot(h('10:07')))).toBe('10:15');
+    expect(hhmm(nextSlot(h('10:15')))).toBe('10:30');
+    expect(hhmm(nextSlot(h('10:59')))).toBe('11:00');
+  });
+
+  it('otro día empieza a la apertura; hoy, no antes de la próxima franja', () => {
+    expect(windowStart(h('08:00'), false, h('15:00'))).toBe(h('08:00'));
+    expect(windowStart(h('08:00'), true, h('15:07'))).toBe(h('15:15'));
+    expect(windowStart(h('08:00'), true, h('06:00'))).toBe(h('08:00')); // aún no abre
+  });
+});
+
+describe('firstFreeSlot', () => {
+  const open = h('08:00');
+  const close = h('20:00');
+
+  it('sin reservas propone la apertura durante 1 hora', () => {
+    expect(firstFreeSlot(open, close, [])).toEqual(iv('08:00', '09:00'));
+  });
+
+  it('salta la reserva que ocupa la apertura y propone justo al terminar', () => {
+    expect(firstFreeSlot(open, close, [iv('08:00', '10:00')])).toEqual(iv('10:00', '11:00'));
+  });
+
+  it('usa el primer hueco aunque sea más corto que una hora', () => {
+    const busy = [iv('08:00', '09:00'), iv('09:30', '12:00')];
+    expect(firstFreeSlot(open, close, busy)).toEqual(iv('09:00', '09:30'));
+  });
+
+  it('ignora huecos menores a 15 minutos y busca el siguiente', () => {
+    const busy = [iv('08:00', '09:00'), iv('09:10', '10:00')];
+    expect(firstFreeSlot(open, close, busy)).toEqual(iv('10:00', '11:00'));
+  });
+
+  it('acepta bloques desordenados y solapados entre sí', () => {
+    const busy = [iv('10:00', '12:00'), iv('08:00', '10:30'), iv('09:00', '09:30')];
+    expect(firstFreeSlot(open, close, busy)).toEqual(iv('12:00', '13:00'));
+  });
+
+  it('respeta el cierre: el último hueco se recorta y sin hueco devuelve null', () => {
+    expect(firstFreeSlot(open, close, [iv('08:00', '19:30')])).toEqual(iv('19:30', '20:00'));
+    expect(firstFreeSlot(open, close, [iv('08:00', '20:00')])).toBeNull();
+    expect(firstFreeSlot(open, close, [iv('08:00', '19:50')])).toBeNull();
+  });
+
+  it('hoy parte de la hora actual y no de la apertura', () => {
+    const from = windowStart(open, true, h('15:07'));
+    expect(firstFreeSlot(from, close, [])).toEqual(iv('15:15', '16:15'));
+    expect(firstFreeSlot(from, close, [iv('15:00', '16:00')])).toEqual(iv('16:00', '17:00'));
+  });
+
+  it('alinea al paso de 15 min si una reserva termina en un minuto raro', () => {
+    expect(firstFreeSlot(open, close, [iv('08:00', '09:07')])).toEqual(iv('09:15', '10:15'));
+  });
+});
+
+describe('selectionError', () => {
+  const from = h('08:00');
+  const to = h('20:00');
+  const busy = [iv('10:00', '12:00')];
+
+  it('acepta una selección libre y contigua a una reserva', () => {
+    expect(selectionError(iv('12:00', '13:00'), from, to, busy)).toBeNull();
+    expect(selectionError(iv('09:00', '10:00'), from, to, busy)).toBeNull();
+  });
+
+  it('detecta solapamiento total, parcial y contenido', () => {
+    for (const [a, b] of [['10:00', '12:00'], ['09:30', '10:30'], ['11:30', '12:30'], ['10:30', '11:00'], ['09:00', '13:00']]) {
+      expect(selectionError(iv(a, b), from, to, busy), `${a}-${b}`).toMatch(/solapa/);
+    }
+  });
+
+  it('valida orden, ventana y duración', () => {
+    expect(selectionError(iv('11:00', '11:00'), from, to, [])).toMatch(/posterior/);
+    expect(selectionError(iv('07:00', '08:30'), from, to, [])).toMatch(/pasó|abre/);
+    expect(selectionError(iv('19:30', '20:30'), from, to, [])).toMatch(/cierre/);
+    expect(selectionError(iv('09:00', '14:15'), from, to, [])).toMatch(/máxima/);
+  });
+});
+
+describe('overlaps / clip', () => {
+  it('intervalos contiguos no se solapan', () => {
+    expect(overlaps(iv('10:00', '11:00'), iv('11:00', '12:00'))).toBe(false);
+    expect(overlaps(iv('10:00', '11:01'), iv('11:00', '12:00'))).toBe(true);
+  });
+
+  it('recorta a la ventana y descarta lo que queda fuera', () => {
+    const out = clip([iv('08:00', '09:00'), iv('09:30', '11:00'), iv('12:00', '13:00')], h('10:00'), h('12:00'));
+    expect(out).toEqual([iv('10:00', '11:00')]);
+  });
+});
