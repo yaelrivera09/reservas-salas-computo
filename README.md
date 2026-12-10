@@ -108,6 +108,10 @@ Autenticación con `Authorization: Bearer <token>` (JWT, 8 h). Todas las rutas, 
 | GET | `/api/users/me` | Autenticado |
 | GET | `/api/users` | `ADMIN` |
 | PATCH | `/api/users/:id/role` | `ADMIN` (no puede quitarse su propio rol) |
+| DELETE | `/api/users/me` | Autenticado (cualquier rol). Body `{ "password" }` como confirmación; `403` si no coincide. Elimina mi cuenta |
+| DELETE | `/api/users/:id` | `ADMIN`. Elimina la cuenta de otra persona (no la propia: `400`) |
+
+Eliminar una cuenta es **lógico**: se cancelan sus reservas activas futuras (el horario queda libre), la cuenta se anonimiza («Cuenta eliminada», correo y contraseña inutilizados) y se conserva el registro de sus reservas pasadas para el historial de las salas. El correo queda libre para volver a registrarse y el token anterior deja de funcionar al instante. Nunca se elimina a la única persona administradora (`409`).
 | GET | `/api/rooms`, `/api/rooms/:id` | Autenticado (USER solo ve salas activas) |
 | POST | `/api/rooms` | `ADMIN`. Acepta `operatingHours` y `equipment` opcionales: sala, horario y equipos se crean juntos o no se crea nada |
 | PATCH / DELETE | `/api/rooms/:id` | `ADMIN`. DELETE: con reservas (incluido historial) responde `409` con `{ reservations, active }`; sin reservas borra la sala junto con sus equipos y horario |
@@ -165,6 +169,7 @@ Pantalla *Reservar*:
 - Las fechas se escriben y se muestran en **DD/MM/AAAA** con un campo propio (máscara que inserta las diagonales, valida fechas reales como 31/02 o años bisiestos, y un botón de calendario), porque el `<input type="date">` nativo cambia de formato según el navegador.
 - **Un solo estilo de alertas para todo el sistema** (`components/notify.tsx`): confirmaciones, éxitos y errores del servidor se muestran como la ventana de «borrar sala» (icono, título, mensaje y botones). El título sale del código HTTP, los mismos del diagrama de flujo (401 No autenticado, 400 Datos no válidos, 409 conflicto, 422 no se puede completar…), y los errores de validación listan los campos. Los avisos en vivo mientras se ajusta el horario (p. ej. «se solapa») siguen siendo en línea para no interrumpir.
 - Al **borrar una sala** se pide confirmación; si tiene reservas la alerta explica cuántas tiene y ofrece **Desactivar sala**, y si se borra aparece una alerta de éxito con lo eliminado. Junto a «Borrar sala» hay también un botón **Desactivar/Activar sala**.
+- **Mi cuenta** (todos los roles): datos básicos y **Borrar mi cuenta**, que avisa cuántas reservas activas se cancelarán y pide la contraseña. El administrador además puede **eliminar la cuenta de otras personas** desde *Usuarios*, con confirmación y el mismo aviso.
 - En **Todas las reservas / Mis reservas** se puede **ordenar** (próximas a ocuparse, o por fecha de creación: más recientes / más antiguas) y **filtrar** por sala, por equipo (o solo sala completa) y por estado. El filtro de equipo depende de la sala elegida; la tabla muestra cuándo se creó cada reserva y un botón «Quitar filtros».
 - Los **equipos se muestran como una matriz de recuadros** (verde = disponible, rojo = mantenimiento, gris rayado = de baja). Al pulsar uno, el administrador ve sus datos y las acciones: marcar disponible, poner en mantenimiento, dar de baja o borrar; los usuarios ven su estado y tipo.
 - Al **crear una sala** (administración) se define de una vez el horario semanal y el número de equipos, con una cuadrícula verde/roja para marcar cuáles no están disponibles.

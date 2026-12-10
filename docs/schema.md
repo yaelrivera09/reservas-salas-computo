@@ -19,6 +19,7 @@ erDiagram
         string passwordHash
         enum role "ADMIN | USER"
         datetime createdAt
+        datetime deletedAt "nulo = cuenta activa"
     }
     Room {
         int id PK
@@ -81,6 +82,7 @@ erDiagram
 - **SQLite sin exclusion constraint:** la validación se hace en código dentro de una transacción. SQLite serializa las escrituras, lo que evita la condición de carrera entre dos reservas simultáneas. En PostgreSQL se reforzaría con `EXCLUDE USING gist` sobre `tstzrange`.
 - **Fechas en UTC:** `startAt`/`endAt` se guardan en UTC. Los horarios de operación son hora local de la sala (`Room.timezone`), por lo que al validar se convierte la reserva a esa zona (incluye cambios de horario de verano).
 - **Cancelación lógica:** cancelar cambia `status` a `CANCELLED` y registra `cancelledAt`; se conserva el historial y el slot queda libre.
+- **Cuentas: eliminación lógica (`User.deletedAt`):** `Reservation.userId` es obligatorio y se protege el historial, así que una cuenta no se borra de la tabla: se cancelan sus reservas activas futuras y se anonimiza (nombre «Cuenta eliminada», correo y contraseña inutilizados, `deletedAt` con la fecha). Se conservan las reservas pasadas y canceladas. Las cuentas eliminadas no aparecen en listados ni pueden iniciar sesión, y su correo queda libre.
 - **Borrado restringido:** no se puede borrar una sala, equipo o usuario con reservas (`onDelete: Restrict`); se desactiva (`active`, `status = RETIRED`). Los horarios sí se eliminan en cascada con la sala. Una sala **sin reservas** sí se puede borrar: la API borra en una transacción sus equipos, su horario y la sala (sin reservas no hay historial que proteger).
 - **Enums nativos de Prisma** para `Role`, `EquipmentStatus` y `ReservationStatus`.
 - **Un bloque por día** en `OperatingHour`: suficiente para el alcance; horarios partidos (p. ej. cerrar a mediodía) quedan como mejora futura.
