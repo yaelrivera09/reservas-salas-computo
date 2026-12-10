@@ -14,6 +14,11 @@ Formato por entrada: **Prompt** → **Qué generó** → **Qué corregí/acepté
 - **Decisiones mías sobre lo generado:** el horario se reemplaza completo con una transacción (borrar + crear) para que un payload inválido no deje la sala sin horario; se valida con Zod antes de tocar la BD y hay un test que lo comprueba. Se rechazan horarios que cruzan medianoche (apertura >= cierre) por simplicidad, documentado como limitación.
 - **Borrado:** una sala con equipos o reservas no se borra (409); se desactiva.
 
+## 5. Equipos (feat/equipos)
+- **Prompt:** CRUD de equipos por sala, con estados AVAILABLE/MAINTENANCE/RETIRED, pensando en cómo interactuarán con las reservas.
+- **Decisiones mías:** `serialNumber` es único pero opcional; una cadena vacía se normaliza a `null` porque, si no, dos equipos sin serie chocarían por la restricción única. Un equipo no puede pasar a mantenimiento/baja con reservas futuras activas (409) para no dejar reservas sobre un equipo inutilizable. No se borra un equipo con historial de reservas: se da de baja.
+- **Pruebas:** como las reservas aún no tienen endpoint, los tests las crean directo con Prisma para validar estas reglas.
+
 ## 1. Definición del enfoque
 - **Prompt:** revisar el PDF de la prueba y definir forma de trabajo y herramientas.
 - **Generó:** propuesta de stack, flujo de ramas/PRs, reglas de negocio y edge cases.

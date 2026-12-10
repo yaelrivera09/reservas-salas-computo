@@ -51,6 +51,9 @@ npm run dev:web   # UI en http://localhost:5173 (proxy /api -> :3000)
 | POST | `/api/rooms` | `ADMIN` |
 | PATCH / DELETE | `/api/rooms/:id` | `ADMIN` (DELETE solo si no tiene equipos ni reservas) |
 | PUT | `/api/rooms/:id/hours` | `ADMIN` (reemplaza el horario semanal; días omitidos = cerrado) |
+| GET | `/api/rooms/:roomId/equipment`, `/api/equipment/:id` | Autenticado (USER no ve equipos `RETIRED`) |
+| POST | `/api/rooms/:roomId/equipment` | `ADMIN` |
+| PATCH / DELETE | `/api/equipment/:id` | `ADMIN` (mantenimiento/baja bloqueados con reservas futuras; DELETE solo sin reservas) |
 
 Autenticación con `Authorization: Bearer <token>` (JWT). El rol se consulta en BD en cada petición.
 
