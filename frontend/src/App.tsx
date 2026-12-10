@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { AuthProvider, useAuth } from './auth';
+import AdminRooms from './pages/AdminRooms';
+import AdminUsers from './pages/AdminUsers';
 import Book from './pages/Book';
 import Login from './pages/Login';
 import MyReservations from './pages/MyReservations';
@@ -60,7 +62,8 @@ function Shell() {
         )}
         {view === 'reservar' && <Book initialRoomId={bookRoom} />}
         {view === 'reservas' && <MyReservations />}
-        {(view === 'admin-salas' || view === 'admin-usuarios') && <p className="muted">Vista: {view} (en construcción)</p>}
+        {view === 'admin-salas' && isAdmin && <AdminRooms />}
+        {view === 'admin-usuarios' && isAdmin && <AdminUsers />}
       </main>
     </>
   );
