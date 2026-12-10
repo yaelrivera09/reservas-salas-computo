@@ -53,6 +53,18 @@ Formato por entrada: **Prompt** → **Qué generó** → **Qué corregí/acepté
 - **Decisión:** stack acotado a Express + Prisma + SQLite + React/Vite; SQLite no tiene exclusion constraint, así que el solapamiento se valida en transacción.
 
 <<<<<<< HEAD
+## 16. Rediseño: liquid glass, verde bosque + crema, día/noche (feat/tema-liquid-glass)
+- **Pedido:** diseño minimalista con *liquid glass*, verde bosque + crema, con elección de modo día o noche.
+- **Decisiones mías:**
+  - **Tokens, no reescritura pantalla por pantalla:** los componentes ya usaban variables (`--surface`, `--text`, …); redefiní esas variables y el cristal en `theme.css`, y el modo es un atributo `data-theme` en `<html>`. Así el rediseño no tocó la lógica de ninguna pantalla.
+  - El cristal necesita algo que desenfocar: el fondo lleva manchas de color (verde/crema), y en noche son verdes profundas.
+  - **Noche = crema sobre verde bosque** (el botón primario pasa a crema con texto verde) para conservar la paleta pedida en vez de un gris oscuro genérico.
+  - El modo se aplica con un script en `index.html` **antes de pintar** (sin destello) y se guarda; si no hay elección, se usa el del sistema.
+  - Alternativas: sin `backdrop-filter`, con `prefers-reduced-transparency` y con `prefers-reduced-motion`.
+- **Verificación, no solo "se ve bien":** medí los contrastes con un cálculo WCAG y **un par no cumplía** (el ámbar de aviso en modo día, 4,39:1); lo oscurecí a 5,10:1. También comprobé en el navegador ambos modos (login, reservar, administración, modal) y que el modo elegido se recuerda al recargar.
+- **Limitación honesta:** el contraste se midió sobre un color opaco representativo del cristal; con el fondo desenfocado detrás el valor real varía un poco.
+- **Ajuste durante la revisión visual:** los párrafos conservaban márgenes propios y abrían huecos dentro de las tarjetas; los quité (el espaciado lo da el `gap`).
+
 ## 15. Eliminar cuenta (feat/cuentas)
 - **Pedido:** que el usuario normal pueda borrar su cuenta y que el administrador tenga la opción de eliminar cuentas.
 - **Decisión de diseño que el pedido no resolvía:** ¿qué pasa con las reservas de una cuenta borrada? Una reserva exige usuario y borrar en cascada rompería el historial de las salas (el mismo principio que ya apliqué al no borrar salas con reservas). Elegí **eliminación lógica**: se cancelan sus reservas futuras (liberan el horario), se anonimizan los datos personales y se conserva el historial pasado. Requirió una migración (`User.deletedAt`).
