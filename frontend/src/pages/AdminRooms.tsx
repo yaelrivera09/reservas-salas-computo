@@ -1,10 +1,16 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { api, type Equipment, type EquipmentStatus, type Hour, type Room } from '../api';
-import { Alert, errorText, Field, useLoad } from '../components/ui';
+import { api, ApiError, type Equipment, type EquipmentStatus, type Hour, type Room } from '../api';
+import { Alert, errorText, Field, Modal, useLoad } from '../components/ui';
 import { DAY_NAMES } from '../time';
 
 const ORDER = [1, 2, 3, 4, 5, 6, 0];
 type Msg = { kind: 'ok' | 'error'; text: string } | null;
+interface Notice {
+  tone: 'ok' | 'error';
+  title: string;
+  body: ReactNode;
+  room?: Room;
+}
 type Run = (fn: () => Promise<unknown>, ok: string) => Promise<boolean>;
 
 interface DayRow {
@@ -37,6 +43,10 @@ export default function AdminRooms() {
   const [msg, setMsg] = useState<Msg>(null);
   const [openId, setOpenId] = useState<number | null>(null);
 
+  const [confirmRoom, setConfirmRoom] = useState<Room | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
+
   const run: Run = async (fn, ok) => {
     let success = true;
     try {
@@ -50,12 +60,100 @@ export default function AdminRooms() {
     return success;
   };
 
+  // Estas alertas viven aquí (y no en el panel de la sala) porque al borrarla el panel desaparece.
+  async function deleteRoom(room: Room) {
+    setDeleting(true);
+    setMsg(null);
+    try {
+      const r = await api<{ equipmentDeleted: number }>(`/rooms/${room.id}`, { method: 'DELETE' });
+      setOpenId(null);
+      setNotice({
+        tone: 'ok',
+        title: 'Sala eliminada',
+        body: (
+          <p>
+            La sala <strong>{room.name}</strong> se eliminó correctamente
+            {r.equipmentDeleted > 0
+              ? `, junto con sus ${r.equipmentDeleted} equipo${r.equipmentDeleted === 1 ? '' : 's'} y su horario.`
+              : ' junto con su horario.'}
+          </p>
+        ),
+      });
+      reload();
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        const d = e.details as { reservations: number; active: number };
+        setNotice({
+          tone: 'error',
+          title: 'No es posible borrar la sala',
+          room,
+          body: (
+            <>
+              <p>
+                <strong>{room.name}</strong> tiene {d.reservations} reserva{d.reservations === 1 ? '' : 's'} registrada
+                {d.reservations === 1 ? '' : 's'}
+                {d.active > 0
+                  ? `, ${d.active} de ellas activa${d.active === 1 ? '' : 's'} o próxima${d.active === 1 ? '' : 's'}.`
+                  : ' (todas pasadas o canceladas).'}
+              </p>
+              <p className="muted">
+                Para conservar el historial, una sala con reservas no se puede borrar. Puedes desactivarla: dejará de
+                aparecer para reservar y sus reservas se conservan.
+              </p>
+            </>
+          ),
+        });
+      } else {
+        setNotice({ tone: 'error', title: 'No se pudo borrar la sala', body: <p>{errorText(e)}</p> });
+      }
+    } finally {
+      setConfirmRoom(null);
+      setDeleting(false);
+    }
+  }
+
   return (
     <>
       <section className="card">
         <h2>Nueva sala</h2>
         <NewRoomForm run={run} />
       </section>
+      {confirmRoom && (
+        <Modal title={`¿Borrar «${confirmRoom.name}»?`} tone="warn" onClose={() => !deleting && setConfirmRoom(null)}>
+          <p>Se eliminarán también todos sus equipos y su horario. Esta acción no se puede deshacer.</p>
+          <p className="muted">Si la sala tiene reservas no se borrará.</p>
+          <div className="row">
+            <button className="btn danger" disabled={deleting} onClick={() => deleteRoom(confirmRoom)}>
+              {deleting ? 'Borrando…' : 'Sí, borrar'}
+            </button>
+            <button className="btn" disabled={deleting} autoFocus onClick={() => setConfirmRoom(null)}>
+              Cancelar
+            </button>
+          </div>
+        </Modal>
+      )}
+      {notice && (
+        <Modal title={notice.title} tone={notice.tone} onClose={() => setNotice(null)}>
+          {notice.body}
+          <div className="row">
+            <button className="btn primary" autoFocus onClick={() => setNotice(null)}>
+              {notice.tone === 'ok' ? 'Aceptar' : 'Entendido'}
+            </button>
+            {notice.room?.active && (
+              <button
+                className="btn"
+                onClick={async () => {
+                  const room = notice.room!;
+                  setNotice(null);
+                  await run(() => api(`/rooms/${room.id}`, { method: 'PATCH', body: { active: false } }), `Sala «${room.name}» desactivada.`);
+                }}
+              >
+                Desactivar sala
+              </button>
+            )}
+          </div>
+        </Modal>
+      )}
       {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
       {error && <Alert>{error}</Alert>}
       {loading && !rooms && <p className="muted">Cargando…</p>}
@@ -69,7 +167,7 @@ export default function AdminRooms() {
               {openId === room.id ? 'Cerrar' : 'Administrar'}
             </button>
           </div>
-          {openId === room.id && <RoomPanel room={room} run={run} onDeleted={() => setOpenId(null)} />}
+          {openId === room.id && <RoomPanel room={room} run={run} onDelete={() => setConfirmRoom(room)} />}
         </section>
       ))}
     </>
@@ -254,7 +352,7 @@ function EquipmentGrid({
   );
 }
 
-function RoomPanel({ room, run, onDeleted }: { room: Room; run: Run; onDeleted: () => void }) {
+function RoomPanel({ room, run, onDelete }: { room: Room; run: Run; onDelete: () => void }) {
   return (
     <div className="page" style={{ margin: 0, padding: 0 }}>
       <div>
@@ -268,13 +366,7 @@ function RoomPanel({ room, run, onDeleted }: { room: Room; run: Run; onDeleted: 
       <HoursEditor room={room} run={run} />
       <EquipmentManager room={room} run={run} />
       <div>
-        <button
-          className="btn danger"
-          onClick={async () => {
-            if (!window.confirm(`¿Borrar la sala ${room.name}? Solo es posible si no tiene equipos ni reservas.`)) return;
-            if (await run(() => api(`/rooms/${room.id}`, { method: 'DELETE' }), 'Sala eliminada.')) onDeleted();
-          }}
-        >
+        <button className="btn danger" onClick={onDelete}>
           Borrar sala
         </button>
       </div>

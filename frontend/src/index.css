@@ -380,6 +380,50 @@ td {
   display: grid;
   gap: 0.75rem;
 }
+.modal-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.modal-head h2 {
+  margin: 0;
+}
+.modal-icon {
+  flex: none;
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 1.3rem;
+  color: var(--surface);
+  background: var(--muted);
+}
+.modal.error {
+  border-color: var(--danger);
+  border-width: 2px;
+}
+.modal.error .modal-icon {
+  background: var(--danger);
+}
+.modal.ok {
+  border-color: var(--ok);
+  border-width: 2px;
+}
+.modal.ok .modal-icon {
+  background: var(--ok);
+}
+.modal.warn {
+  border-color: #d19a1e;
+  border-width: 2px;
+}
+.modal.warn .modal-icon {
+  background: #d19a1e;
+}
+.modal p {
+  margin: 0;
+}
 .modal dl {
   display: grid;
   grid-template-columns: max-content 1fr;
