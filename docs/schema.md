@@ -1,0 +1,84 @@
+# Diseño de base de datos
+
+Motor: SQLite (vía Prisma). Fuente de verdad: [`backend/prisma/schema.prisma`](../backend/prisma/schema.prisma). Migraciones en `backend/prisma/migrations`.
+
+## Diagrama entidad-relación
+
+```mermaid
+erDiagram
+    User ||--o{ Reservation : realiza
+    Room ||--o{ Equipment : contiene
+    Room ||--o{ OperatingHour : "abre en"
+    Room ||--o{ Reservation : recibe
+    Equipment |o--o{ Reservation : "reservado en"
+
+    User {
+        int id PK
+        string name
+        string email UK
+        string passwordHash
+        enum role "ADMIN | USER"
+        datetime createdAt
+    }
+    Room {
+        int id PK
+        string name UK
+        string location
+        int capacity
+        string description
+        string timezone "IANA, default America/Mexico_City"
+        boolean active
+        datetime createdAt
+    }
+    Equipment {
+        int id PK
+        int roomId FK
+        string name
+        string type
+        string serialNumber UK
+        enum status "AVAILABLE | MAINTENANCE | RETIRED"
+        datetime createdAt
+    }
+    OperatingHour {
+        int id PK
+        int roomId FK
+        int dayOfWeek "0=domingo..6=sabado"
+        string openTime "HH:mm local"
+        string closeTime "HH:mm local"
+    }
+    Reservation {
+        int id PK
+        int userId FK
+        int roomId FK
+        int equipmentId FK "nulo = sala completa"
+        datetime startAt "UTC"
+        datetime endAt "UTC"
+        enum status "ACTIVE | CANCELLED"
+        string notes
+        datetime createdAt
+        datetime cancelledAt
+    }
+```
+
+## Tablas
+
+| Tabla | Propósito | Restricciones clave |
+| --- | --- | --- |
+| `User` | Usuarios y rol básico (`ADMIN` administra salas/equipos; `USER` reserva). | `email` único. |
+| `Room` | Sala de cómputo. | `name` único; `timezone` para interpretar horarios. |
+| `Equipment` | Equipo dentro de una sala. | FK a `Room`; `serialNumber` único; `status` controla si es reservable. |
+| `OperatingHour` | Horario de apertura por día de la semana. | Único `(roomId, dayOfWeek)`; sin fila = cerrado ese día. |
+| `Reservation` | Reserva de una sala completa o de un equipo. | Índices por `(roomId, startAt, endAt)` y `(equipmentId, startAt, endAt)` para la consulta de solapamiento. |
+
+## Decisiones
+
+- **Sala completa vs. equipo:** `equipmentId` nulo reserva toda la sala; con valor reserva solo ese equipo. `roomId` se guarda siempre, lo que simplifica consultar la ocupación de una sala.
+- **Regla de solapamiento:** dos reservas `ACTIVE` chocan si `a.startAt < b.endAt AND a.endAt > b.startAt` (intervalos semiabiertos `[inicio, fin)`; 10–11 y 11–12 no chocan) y además:
+  - la nueva es de sala completa y existe cualquier reserva activa en esa sala, o
+  - la nueva es de un equipo y existe una de sala completa o del mismo equipo.
+- **SQLite sin exclusion constraint:** la validación se hace en código dentro de una transacción. SQLite serializa las escrituras, lo que evita la condición de carrera entre dos reservas simultáneas. En PostgreSQL se reforzaría con `EXCLUDE USING gist` sobre `tstzrange`.
+- **Fechas en UTC:** `startAt`/`endAt` se guardan en UTC. Los horarios de operación son hora local de la sala (`Room.timezone`), por lo que al validar se convierte la reserva a esa zona (incluye cambios de horario de verano).
+- **Cancelación lógica:** cancelar cambia `status` a `CANCELLED` y registra `cancelledAt`; se conserva el historial y el slot queda libre.
+- **Borrado restringido:** no se puede borrar una sala, equipo o usuario con reservas (`onDelete: Restrict`); se desactiva (`active`, `status = RETIRED`). Los horarios sí se eliminan en cascada con la sala.
+- **Enums nativos de Prisma** para `Role`, `EquipmentStatus` y `ReservationStatus`.
+- **Un bloque por día** en `OperatingHour`: suficiente para el alcance; horarios partidos (p. ej. cerrar a mediodía) quedan como mejora futura.
