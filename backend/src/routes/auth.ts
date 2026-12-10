@@ -46,7 +46,7 @@ authRouter.post('/login', async (req, res, next) => {
     const data = loginSchema.parse(req.body);
     const user = await prisma.user.findUnique({ where: { email: data.email } });
     // Mismo mensaje para correo inexistente y contraseña errónea (no revela qué cuentas existen).
-    if (!user || !(await bcrypt.compare(data.password, user.passwordHash))) {
+    if (!user || user.deletedAt || !(await bcrypt.compare(data.password, user.passwordHash))) {
       throw new HttpError(401, 'Credenciales inválidas');
     }
     res.json({ user: publicUser(user), token: signToken(user) });

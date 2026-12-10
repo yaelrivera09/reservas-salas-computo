@@ -24,7 +24,8 @@ export const requireAuth: RequestHandler = async (req, _res, next) => {
   }
   try {
     const user = await prisma.user.findUnique({ where: { id: sub } });
-    if (!user) return next(new HttpError(401, 'Usuario no encontrado'));
+    // Una cuenta eliminada deja de funcionar al instante, aunque su token siga vigente.
+    if (!user || user.deletedAt) return next(new HttpError(401, 'Usuario no encontrado'));
     req.auth = { sub: user.id, role: user.role };
     next();
   } catch (e) {
