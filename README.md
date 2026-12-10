@@ -64,7 +64,7 @@ Otros comandos:
 
 Diagrama hecho a mano de la lógica principal del proceso de reserva:
 
-![Diagrama de flujo del proceso de reserva](docs/diagrama-flujo.jpg)
+![Diagrama de flujo del proceso de reserva](docs/diagrama-flujo.png)
 
 En palabras, `POST /api/reservations` sigue este orden y se detiene en el primer fallo:
 
