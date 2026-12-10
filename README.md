@@ -50,7 +50,15 @@ Usuarios de demostración (solo para desarrollo; cámbialos fuera de él):
 
 Cualquiera puede además registrarse desde la pantalla de login; el registro público siempre crea rol `USER`.
 
-Variables de `backend/.env`: `DATABASE_URL` (ruta SQLite), `JWT_SECRET` (**cámbialo** en cualquier entorno compartido) y `PORT`.
+Variables de `backend/.env`: `DATABASE_URL` (ruta SQLite), `JWT_SECRET` (**cámbialo** en cualquier entorno compartido), `PORT`, `APP_URL` y las `SMTP_*` (correo, opcionales).
+
+> **Recuperar la contraseña en desarrollo.** Sin `SMTP_HOST` configurado la aplicación **no envía correos**: el enlace de recuperación (con su código) **se imprime en la consola de la API**, la terminal donde corre `npm run dev:api`. Para recuperar una cuenta:
+>
+> 1. En el inicio de sesión pulsa **¿Olvidaste tu contraseña?** y escribe el correo de la cuenta.
+> 2. Mira la consola de la API: aparece un bloque `CORREO (modo desarrollo…)` con una línea `http://localhost:5173/?reset=<código>`.
+> 3. Abre ese enlace, o pega el enlace (o solo el código) en el formulario de **Nueva contraseña**, y elige la contraseña nueva.
+>
+> El enlace sirve una vez y vence a los 30 minutos. Si no tienes acceso a esa consola, un administrador puede generarlo desde *Usuarios → Restablecer contraseña*. Con `SMTP_HOST` definido, el mismo mensaje se envía por correo y ya no se imprime.
 
 Otros comandos:
 
@@ -137,7 +145,7 @@ Eliminar una cuenta es **lógico**: se cancelan sus reservas activas futuras (el
   - El token son 256 bits aleatorios, **solo se guarda su hash**, vence en 30 minutos y sirve **una vez**. Pedir otro enlace anula el anterior.
   - `forgot` responde igual exista o no el correo, para no revelar qué cuentas están registradas; también se calla si falla el envío. Máximo 3 solicitudes por hora y cuenta, y 50 peticiones por 15 min y IP a `/api/auth` (`429`).
 - **Plan B sin correo** (*Usuarios*, solo administrador): *Restablecer contraseña* genera el mismo enlace y se muestra solo al administrador, que se lo entrega a la persona. Al usarlo se cierran sus sesiones.
-- **Correo en desarrollo:** sin `SMTP_HOST` en `backend/.env`, el correo **se imprime en la consola de la API** y el enlace se copia de ahí. Para enviar correos de verdad define `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS` y `SMTP_FROM`, y `APP_URL` con la dirección pública de la interfaz.
+- **Correo en desarrollo:** sin `SMTP_HOST` en `backend/.env`, el correo **se imprime en la consola de la API** (la terminal de `npm run dev:api`) y el enlace con el código se copia de ahí; los pasos están en [Levantar el proyecto](#levantar-el-proyecto). Para enviar correos de verdad define `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS` y `SMTP_FROM`, y `APP_URL` con la dirección pública de la interfaz.
 
 Ejemplo:
 
