@@ -1,6 +1,35 @@
 ﻿# Reservas de Salas de Cómputo
 
-API REST (Express + Prisma + SQLite) e interfaz (React + Vite) para gestionar reservas de salas y equipos.
+API REST (Express + Prisma + SQLite) e interfaz (React + Vite) para gestionar reservas de salas de cómputo y sus equipos.
 
-> Documentación en construcción.
+> Documentación en construcción: el esquema de BD, el diagrama de flujo y las decisiones de diseño se agregan en PRs posteriores.
 
+## Estructura
+
+```
+backend/   API Express + TypeScript (Vitest + Supertest)
+frontend/  React + Vite + TypeScript
+docs/      Esquema de BD, diagrama de flujo, prompts de IA
+```
+
+## Levantar el proyecto
+
+Requisitos: Node.js 22+.
+
+```bash
+npm install
+npm run dev:api   # API en http://localhost:3000  (GET /api/health)
+npm run dev:web   # UI en http://localhost:5173 (proxy /api -> :3000)
+```
+
+## Scripts
+
+| Comando         | Descripción                        |
+| --------------- | ---------------------------------- |
+| `npm run lint`  | ESLint sobre backend y frontend    |
+| `npm run build` | Compila backend y frontend         |
+| `npm test`      | Tests del backend                  |
+
+## Flujo de trabajo
+
+`main` está protegida: solo se integra vía Pull Request (squash) desde ramas `feat/*`, `chore/*` o `docs/*`. CI corre lint, build y tests en cada PR.
