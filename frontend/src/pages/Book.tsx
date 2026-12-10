@@ -1,58 +1,182 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { api, type Busy, type Equipment, type Reservation, type Room } from '../api';
-import { Alert, errorText, Field, useLoad } from '../components/ui';
-import { fmtTime, localDate, toMinutes, weekdayOf, zonedToUtc } from '../time';
+import Timeline, { type Block } from '../components/Timeline';
+import { Alert, errorText, Field, Modal, useLoad } from '../components/ui';
+import { clip, firstFreeSlot, hhmm, MIN_MINUTES, selectionError, windowStart } from '../slots';
+import { fmtDate, fmtTime, localDate, localTime, toMinutes, weekdayOf, zonedToUtc } from '../time';
+
+/** Sala y fecha elegidas; viven en App para no perderse al cambiar de pestaña. */
+export interface BookPrefs {
+  roomId?: number;
+  date?: string;
+}
 
 function addDays(date: string, n: number) {
   const [y, m, d] = date.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 }
 
-export default function Book({ initialRoomId }: { initialRoomId?: number }) {
-  const { data: rooms, error: roomsError } = useLoad(() => api<Room[]>('/rooms'), []);
-  const [roomId, setRoomId] = useState<number | undefined>(initialRoomId);
-  const activeRooms = rooms?.filter((r) => r.active) ?? [];
-  const selected = activeRooms.find((r) => r.id === roomId) ?? activeRooms[0];
+const minutesOf = (iso: string, tz: string) => toMinutes(localTime(iso, tz));
 
-  if (roomsError) return <Alert>{roomsError}</Alert>;
+/** Primer día reservable: hoy si aún queda un hueco; si no, el próximo día abierto. */
+function firstBookableDate(room: Room, now: Date): string {
+  const tz = room.timezone;
+  const today = localDate(now, tz);
+  const nowMin = minutesOf(now.toISOString(), tz);
+  for (let i = 0; i < 8; i++) {
+    const date = addDays(today, i);
+    const h = room.operatingHours.find((x) => x.dayOfWeek === weekdayOf(date));
+    if (!h) continue;
+    if (windowStart(toMinutes(h.openTime), i === 0, nowMin) + MIN_MINUTES <= toMinutes(h.closeTime)) return date;
+  }
+  return today;
+}
+
+function duration(minutes: number) {
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return [h ? `${h} h` : '', m ? `${m} min` : ''].filter(Boolean).join(' ');
+}
+
+export default function Book({
+  prefs,
+  onPrefs,
+  onGoReservations,
+}: {
+  prefs: BookPrefs;
+  onPrefs: (p: BookPrefs) => void;
+  onGoReservations: () => void;
+}) {
+  const { data: rooms, error } = useLoad(() => api<Room[]>('/rooms'), []);
+  const active = rooms?.filter((r) => r.active) ?? [];
+  const selected = active.find((r) => r.id === prefs.roomId) ?? active[0];
+
+  if (error) return <Alert>{error}</Alert>;
   if (!rooms) return <p className="muted">Cargando…</p>;
   if (!selected) return <p className="muted">No hay salas activas para reservar.</p>;
 
-  return <BookForm key={selected.id} rooms={activeRooms} room={selected} onRoom={setRoomId} />;
+  return (
+    <BookForm
+      key={selected.id}
+      rooms={active}
+      room={selected}
+      prefs={prefs}
+      onRoom={(id) => onPrefs({ ...prefs, roomId: id })}
+      onDate={(date) => onPrefs({ roomId: selected.id, date })}
+      onGoReservations={onGoReservations}
+    />
+  );
 }
 
-function BookForm({ rooms, room, onRoom }: { rooms: Room[]; room: Room; onRoom: (id: number) => void }) {
+function BookForm({
+  rooms,
+  room,
+  prefs,
+  onRoom,
+  onDate,
+  onGoReservations,
+}: {
+  rooms: Room[];
+  room: Room;
+  prefs: BookPrefs;
+  onRoom: (id: number) => void;
+  onDate: (date: string) => void;
+  onGoReservations: () => void;
+}) {
   const tz = room.timezone;
-  const today = localDate(new Date(), tz);
-  const [date, setDate] = useState(addDays(today, 1));
-  const [start, setStart] = useState('10:00');
-  const [end, setEnd] = useState('11:00');
+
+  // Reloj propio: la ventana "desde ahora" avanza sola mientras la pantalla está abierta.
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  const today = localDate(now, tz);
+
+  const [date, setDate] = useState(() => (prefs.date && prefs.date >= today ? prefs.date : firstBookableDate(room, new Date())));
   const [equipmentId, setEquipmentId] = useState('');
+  const [start, setStart] = useState('');
+  const [end, setEnd] = useState('');
+  // Mientras el usuario no toque las horas, se propone siempre el hueco libre más cercano.
+  const [touched, setTouched] = useState(false);
   const [notes, setNotes] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [okMsg, setOkMsg] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [created, setCreated] = useState<Reservation | null>(null);
 
   const { data: equipment } = useLoad(() => api<Equipment[]>(`/rooms/${room.id}/equipment`), [room.id]);
   const bookable = equipment?.filter((e) => e.status === 'AVAILABLE') ?? [];
 
-  const from = zonedToUtc(date, '00:00', tz);
-  const to = zonedToUtc(addDays(date, 1), '00:00', tz);
-  const { data: availability, reload } = useLoad(
-    () => api<{ busy: Busy[] }>(`/rooms/${room.id}/availability?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(to.toISOString())}`),
+  const from0 = zonedToUtc(date, '00:00', tz).toISOString();
+  const to0 = zonedToUtc(addDays(date, 1), '00:00', tz).toISOString();
+  const {
+    data: availability,
+    reload,
+    setData: setAvailability,
+  } = useLoad(
+    () => api<{ busy: Busy[] }>(`/rooms/${room.id}/availability?from=${encodeURIComponent(from0)}&to=${encodeURIComponent(to0)}`),
     [room.id, date],
   );
 
   const hours = room.operatingHours.find((h) => h.dayOfWeek === weekdayOf(date));
+  const open = hours ? toMinutes(hours.openTime) : null;
+  const close = hours ? toMinutes(hours.closeTime) : null;
+  const isToday = date === today;
+  const nowMin = minutesOf(now.toISOString(), tz);
+  const from = open != null ? windowStart(open, isToday, nowMin) : null;
+  const windowOpen = from != null && close != null && from + MIN_MINUTES <= close;
+
   const eqName = (id: number | null) => (id == null ? 'Sala completa' : (equipment?.find((e) => e.id === id)?.name ?? 'Equipo'));
+
+  // Solo bloquea lo que realmente choca: con "sala completa" cualquier reserva; con un equipo,
+  // las de la sala completa y las de ese mismo equipo.
+  const busy = useMemo<Block[]>(
+    () =>
+      (availability?.busy ?? [])
+        .filter((b) => !equipmentId || b.equipmentId == null || String(b.equipmentId) === equipmentId)
+        .map((b) => {
+          const s = minutesOf(b.startAt, tz);
+          const e = minutesOf(b.endAt, tz);
+          return { start: s, end: e, label: `${hhmm(s)} – ${hhmm(e)} · ${eqName(b.equipmentId)}` };
+        }),
+    [availability, equipmentId, tz, equipment],
+  );
+
+  const freeSlot = useMemo(() => (windowOpen ? firstFreeSlot(from!, close!, busy) : null), [windowOpen, from, close, busy]);
+
+  useEffect(() => {
+    if (touched || !availability || !windowOpen) return;
+    setStart(freeSlot ? hhmm(freeSlot.start) : '');
+    setEnd(freeSlot ? hhmm(freeSlot.end) : '');
+  }, [touched, availability, windowOpen, freeSlot]);
+
+  const sel = start && end ? { start: toMinutes(start), end: toMinutes(end) } : null;
+  const selErr = sel && windowOpen ? selectionError(sel, from!, close!, busy) : null;
+  const canSubmit = !!sel && windowOpen && !selErr && !submitting;
+
+  function changeDate(value: string) {
+    if (!value) return;
+    setDate(value);
+    setTouched(false);
+    onDate(value);
+  }
+
+  function changeStart(v: string) {
+    setTouched(true);
+    setStart(v);
+    if (v && (!end || toMinutes(end) <= toMinutes(v))) {
+      const e = toMinutes(v) + 60;
+      setEnd(hhmm(close != null ? Math.min(e, close) : e));
+    }
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    setBusy(true);
+    if (!canSubmit) return;
+    setSubmitting(true);
     setError(null);
-    setOkMsg(null);
     try {
-      await api<Reservation>('/reservations', {
+      const r = await api<Reservation>('/reservations', {
         method: 'POST',
         body: {
           roomId: room.id,
@@ -62,15 +186,26 @@ function BookForm({ rooms, room, onRoom }: { rooms: Room[]; room: Room; onRoom: 
           notes: notes || null,
         },
       });
-      setOkMsg(`Reserva creada: ${room.name}, ${date} de ${start} a ${end}.`);
+      setCreated(r);
       setNotes('');
+      // La barra se actualiza al instante con la reserva recién creada, sin esperar al servidor...
+      setAvailability((prev) => (prev ? { ...prev, busy: [...prev.busy, { equipmentId: r.equipmentId, startAt: r.startAt, endAt: r.endAt }] } : prev));
+      setTouched(false); // ...y la nueva propuesta salta al siguiente hueco libre.
     } catch (err) {
       setError(errorText(err));
     } finally {
-      setBusy(false);
-      reload();
+      setSubmitting(false);
+      reload(); // confirma contra el servidor (también si alguien más reservó en el entretiempo)
     }
   }
+
+  const bar = windowOpen
+    ? {
+        busy: clip(busy, from!, close!),
+        selection:
+          sel && sel.end > sel.start ? clip([{ ...sel, label: `Tu selección: ${hhmm(sel.start)} – ${hhmm(sel.end)}` }], from!, close!)[0] : undefined,
+      }
+    : null;
 
   return (
     <section className="card">
@@ -87,7 +222,13 @@ function BookForm({ rooms, room, onRoom }: { rooms: Room[]; room: Room; onRoom: 
             </select>
           </Field>
           <Field label="Qué reservar">
-            <select value={equipmentId} onChange={(e) => setEquipmentId(e.target.value)}>
+            <select
+              value={equipmentId}
+              onChange={(e) => {
+                setEquipmentId(e.target.value);
+                setTouched(false);
+              }}
+            >
               <option value="">Sala completa</option>
               {bookable.map((eq) => (
                 <option key={eq.id} value={eq.id}>
@@ -97,99 +238,114 @@ function BookForm({ rooms, room, onRoom }: { rooms: Room[]; room: Room; onRoom: 
             </select>
           </Field>
           <Field label="Fecha">
-            <input type="date" value={date} min={today} onChange={(e) => setDate(e.target.value)} required />
+            <input type="date" value={date} min={today} onChange={(e) => changeDate(e.target.value)} required />
           </Field>
           <Field label="Inicio">
-            <input type="time" step={900} value={start} onChange={(e) => setStart(e.target.value)} required />
+            <input type="time" step={900} value={start} onChange={(e) => changeStart(e.target.value)} required disabled={!windowOpen} />
           </Field>
           <Field label="Fin">
-            <input type="time" step={900} value={end} onChange={(e) => setEnd(e.target.value)} required />
+            <input
+              type="time"
+              step={900}
+              value={end}
+              onChange={(e) => {
+                setTouched(true);
+                setEnd(e.target.value);
+              }}
+              required
+              disabled={!windowOpen}
+            />
           </Field>
         </div>
         <Field label="Notas (opcional)">
           <input value={notes} maxLength={500} onChange={(e) => setNotes(e.target.value)} />
         </Field>
 
-        <Availability
-          open={hours?.openTime}
-          close={hours?.closeTime}
-          busy={availability?.busy ?? []}
-          tz={tz}
-          pick={{ start, end }}
-          eqName={eqName}
-        />
-
-        <p className="muted">Las horas son en la zona horaria de la sala ({tz}). Duración de 15 min a 4 h.</p>
-        {error && <Alert>{error}</Alert>}
-        {okMsg && <Alert kind="ok">{okMsg}</Alert>}
         <div>
-          <button className="btn primary" disabled={busy}>
-            {busy ? 'Reservando…' : 'Reservar'}
+          <h3>
+            {fmtDate(from0, tz)}
+            {windowOpen && (
+              <span className="muted">
+                {' '}
+                · {hhmm(from!)} – {hhmm(close!)}
+              </span>
+            )}
+          </h3>
+          {isToday && windowOpen && from! > open! && <p className="muted tl-note">Hoy solo se muestran los horarios a partir de ahora.</p>}
+
+          {!hours && <Alert>La sala está cerrada ese día.</Alert>}
+          {hours && !windowOpen && <Alert>Ya no quedan horarios para reservar hoy en esta sala.</Alert>}
+          {(!hours || !windowOpen) && (
+            <p>
+              <button type="button" className="btn small" onClick={() => changeDate(firstBookableDate(room, new Date()))}>
+                Ir al próximo día con horarios
+              </button>
+            </p>
+          )}
+
+          {bar && (
+            <>
+              <Timeline from={from!} to={close!} busy={bar.busy} selection={bar.selection ?? null} selectionInvalid={!!selErr} />
+              <p className="legend row muted">
+                <span style={{ ['--c' as string]: 'var(--free)' }}>Libre</span>
+                <span style={{ ['--c' as string]: 'var(--busy)' }}>Ocupado</span>
+                <span style={{ ['--c' as string]: 'var(--primary)' }}>Tu selección</span>
+              </p>
+              {busy.length > 0 && (
+                <ul className="tl-note">
+                  {busy.map((b, i) => (
+                    <li key={i}>{b.label}</li>
+                  ))}
+                </ul>
+              )}
+              {!freeSlot && <Alert>No quedan horarios libres este día para lo que elegiste.</Alert>}
+            </>
+          )}
+        </div>
+
+        {selErr && freeSlot && <Alert>{selErr}</Alert>}
+        {error && <Alert>{error}</Alert>}
+        <p className="muted">Las horas son en la zona horaria de la sala ({tz}). Duración de 15 min a 4 h.</p>
+        <div>
+          <button className="btn primary" disabled={!canSubmit}>
+            {submitting ? 'Reservando…' : 'Reservar'}
           </button>
         </div>
       </form>
-    </section>
-  );
-}
 
-function Availability({
-  open,
-  close,
-  busy,
-  tz,
-  pick,
-  eqName,
-}: {
-  open?: string;
-  close?: string;
-  busy: Busy[];
-  tz: string;
-  pick: { start: string; end: string };
-  eqName: (id: number | null) => string;
-}) {
-  const geom = useMemo(() => {
-    if (!open || !close) return null;
-    const o = toMinutes(open);
-    const span = toMinutes(close) - o;
-    const pct = (min: number) => Math.max(0, Math.min(100, ((min - o) / span) * 100));
-    const bar = (a: string, b: string) => {
-      const l = pct(toMinutes(a));
-      return { left: `${l}%`, width: `${Math.max(0, pct(toMinutes(b)) - l)}%` };
-    };
-    return { bar };
-  }, [open, close]);
-
-  if (!geom) return <Alert>La sala está cerrada ese día.</Alert>;
-
-  return (
-    <div>
-      <h3>
-        Disponibilidad ({open} – {close})
-      </h3>
-      <div className="timeline" role="img" aria-label="Línea de tiempo de ocupación">
-        {busy.map((b, i) => (
-          <div key={i} className="busy" style={geom.bar(fmtTime(b.startAt, tz), fmtTime(b.endAt, tz))} title={eqName(b.equipmentId)} />
-        ))}
-        {pick.start < pick.end && <div className="pick" style={geom.bar(pick.start, pick.end)} title="Tu selección" />}
-      </div>
-      <div className="scale">
-        <span>{open}</span>
-        <span>{close}</span>
-      </div>
-      <p className="legend row muted">
-        <span style={{ ['--c' as string]: 'var(--free)' }}>Libre</span>
-        <span style={{ ['--c' as string]: 'var(--busy)' }}>Ocupado</span>
-        <span style={{ ['--c' as string]: 'var(--primary)' }}>Tu selección</span>
-      </p>
-      {busy.length > 0 && (
-        <ul>
-          {busy.map((b, i) => (
-            <li key={i}>
-              {fmtTime(b.startAt, tz)} – {fmtTime(b.endAt, tz)} · {eqName(b.equipmentId)}
-            </li>
-          ))}
-        </ul>
+      {created && (
+        <Modal title="Reserva creada" onClose={() => setCreated(null)}>
+          <dl>
+            <dt>Número</dt>
+            <dd>#{created.id}</dd>
+            <dt>Sala</dt>
+            <dd>{room.name}</dd>
+            <dt>Reservado</dt>
+            <dd>{eqName(created.equipmentId)}</dd>
+            <dt>Fecha</dt>
+            <dd>{fmtDate(created.startAt, tz)}</dd>
+            <dt>Horario</dt>
+            <dd>
+              {fmtTime(created.startAt, tz)} – {fmtTime(created.endAt, tz)} (
+              {duration((new Date(created.endAt).getTime() - new Date(created.startAt).getTime()) / 60000)})
+            </dd>
+            {created.notes && (
+              <>
+                <dt>Notas</dt>
+                <dd>{created.notes}</dd>
+              </>
+            )}
+          </dl>
+          <div className="row">
+            <button className="btn primary" autoFocus onClick={() => setCreated(null)}>
+              Aceptar
+            </button>
+            <button className="btn" onClick={onGoReservations}>
+              Ver mis reservas
+            </button>
+          </div>
+        </Modal>
       )}
-    </div>
+    </section>
   );
 }
