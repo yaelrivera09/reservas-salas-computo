@@ -1,4 +1,4 @@
-import { api, type Role, type User } from '../api';
+import { api, type Reservation, type Role, type User } from '../api';
 import { useAuth } from '../auth';
 import { useNotify } from '../components/notify';
 import { Alert, useLoad } from '../components/ui';
@@ -19,6 +19,46 @@ export default function AdminUsers() {
     }
   }
 
+  async function removeAccount(u: User) {
+    // Se avisa de cuántas reservas activas futuras se cancelarían antes de pedir la confirmación.
+    let pending = 0;
+    try {
+      const active = await api<Reservation[]>(`/reservations?userId=${u.id}&status=ACTIVE`);
+      pending = active.filter((r) => new Date(r.endAt) > new Date()).length;
+    } catch {
+      /* si falla el conteo, la confirmación se muestra igual sin la cifra */
+    }
+    const accepted = await notify.confirm({
+      title: `¿Eliminar la cuenta de ${u.name}?`,
+      body: (
+        <>
+          <p>
+            Se borrarán sus datos personales ({u.email}) y no podrá iniciar sesión.
+            {pending > 0 ? ` Se cancelarán sus ${pending} reserva${pending === 1 ? '' : 's'} activa${pending === 1 ? '' : 's'}.` : ' No tiene reservas activas.'}
+          </p>
+          <p className="muted">Se conserva el registro anónimo de sus reservas pasadas. Esta acción no se puede deshacer.</p>
+        </>
+      ),
+      confirmLabel: 'Sí, eliminar cuenta',
+      danger: true,
+    });
+    if (!accepted) return;
+    try {
+      const r = await api<{ cancelledReservations: number }>(`/users/${u.id}`, { method: 'DELETE' });
+      reload();
+      await notify.ok(
+        'Cuenta eliminada',
+        <p>
+          La cuenta de <strong>{u.name}</strong> se eliminó correctamente
+          {r.cancelledReservations > 0 ? ` y se cancelaron ${r.cancelledReservations} reserva${r.cancelledReservations === 1 ? '' : 's'} activa${r.cancelledReservations === 1 ? '' : 's'}.` : '.'}
+        </p>,
+      );
+    } catch (e) {
+      reload();
+      await notify.error(e, { title: 'No se pudo eliminar la cuenta' });
+    }
+  }
+
   return (
     <section className="card">
       <h2>Usuarios</h2>
@@ -32,6 +72,7 @@ export default function AdminUsers() {
                 <th>Nombre</th>
                 <th>Correo</th>
                 <th>Rol</th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
@@ -50,6 +91,16 @@ export default function AdminUsers() {
                       <option value="USER">Usuario</option>
                       <option value="ADMIN">Administrador</option>
                     </select>
+                  </td>
+                  <td>
+                    <button
+                      className="btn small danger"
+                      onClick={() => removeAccount(u)}
+                      disabled={u.id === me?.id}
+                      title={u.id === me?.id ? 'Para borrar tu cuenta usa «Mi cuenta»' : `Eliminar la cuenta de ${u.name}`}
+                    >
+                      Eliminar cuenta
+                    </button>
                   </td>
                 </tr>
               ))}

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { type User } from './api';
 import { AuthProvider, useAuth } from './auth';
 import { NotifyProvider } from './components/notify';
+import Account from './pages/Account';
 import AdminRooms from './pages/AdminRooms';
 import AdminUsers from './pages/AdminUsers';
 import Book, { type BookPrefs } from './pages/Book';
@@ -9,7 +10,7 @@ import Login from './pages/Login';
 import MyReservations from './pages/MyReservations';
 import Rooms from './pages/Rooms';
 
-type View = 'salas' | 'reservar' | 'reservas' | 'admin-salas' | 'admin-usuarios';
+type View = 'salas' | 'reservar' | 'reservas' | 'cuenta' | 'admin-salas' | 'admin-usuarios';
 
 function Shell() {
   const { user, loading } = useAuth();
@@ -30,6 +31,7 @@ function Authenticated({ user }: { user: User }) {
     { id: 'salas', label: 'Salas' },
     { id: 'reservar', label: 'Reservar' },
     { id: 'reservas', label: isAdmin ? 'Todas las reservas' : 'Mis reservas' },
+    { id: 'cuenta', label: 'Mi cuenta' },
     { id: 'admin-salas', label: 'Administrar salas', admin: true },
     { id: 'admin-usuarios', label: 'Usuarios', admin: true },
   ];
@@ -73,6 +75,7 @@ function Authenticated({ user }: { user: User }) {
         )}
         {current === 'reservar' && <Book prefs={bookPrefs} onPrefs={setBookPrefs} onGoReservations={() => setView('reservas')} />}
         {current === 'reservas' && <MyReservations />}
+        {current === 'cuenta' && <Account />}
         {current === 'admin-salas' && <AdminRooms />}
         {current === 'admin-usuarios' && <AdminUsers />}
       </main>
