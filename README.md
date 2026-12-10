@@ -86,7 +86,7 @@ En palabras, `POST /api/reservations` sigue este orden y se detiene en el primer
 
 ## Base de datos
 
-Cinco tablas (`User`, `Room`, `Equipment`, `OperatingHour`, `Reservation`) con diagrama ER, restricciones y razonamiento en **[docs/schema.md](docs/schema.md)**. La fuente de verdad es [`backend/prisma/schema.prisma`](backend/prisma/schema.prisma); las migraciones están versionadas en `backend/prisma/migrations`.
+Seis tablas (`User`, `Room`, `Equipment`, `OperatingHour`, `Reservation` y `PasswordReset`) con diagrama ER, restricciones y razonamiento en **[docs/schema.md](docs/schema.md)**. La fuente de verdad es [`backend/prisma/schema.prisma`](backend/prisma/schema.prisma); las migraciones están versionadas en `backend/prisma/migrations`.
 
 ## Decisiones de diseño
 
@@ -104,6 +104,36 @@ Cinco tablas (`User`, `Room`, `Equipment`, `OperatingHour`, `Reservation`) con d
 | **Códigos HTTP con significado** | `400` formato · `422` regla de negocio · `409` conflicto de estado · `404` no existe · `403` sin permiso · `401` sin sesión. |
 | **Validación con Zod** | Un único lugar por endpoint para forma y tipos; errores de campo legibles. |
 | **El servidor decide; la UI solo ayuda** | La UI hace comprobaciones ligeras (solapamiento, ventana horaria) para no proponer ni enviar lo que se sabe inválido, pero la autoridad es el servidor y se muestran sus errores. |
+
+Tres decisiones merecen más explicación, porque son las que más se discuten:
+
+### Sala completa frente a equipo: una regla asimétrica
+
+La regla es: **una reserva de sala completa choca solo con otra de sala completa; una reserva de equipo choca con la sala completa o con ese mismo equipo.** El conflicto va en un solo sentido.
+
+- **Con la sala reservada no se puede apartar un equipo.** Ese equipo está dentro de un espacio ya comprometido con otra persona; permitirlo sería prometer dos veces el mismo recurso.
+- **Con un equipo apartado, la sala completa sí se puede reservar.** Un equipo ocupado no impide usar el aula con los demás. La persona que reserva la sala ve qué equipos no estarán disponibles, tanto en la interfaz (antes de reservar y en el resumen) como en la API, y decide con esa información.
+- **No fue la primera versión.** Empezó siendo simétrica (se bloqueaban mutuamente) y se cambió tras una revisión funcional. La simétrica es más simple y estricta; se eligió la asimétrica porque evita que un solo equipo apartado inutilice una sala entera.
+- **El costo:** quien reserva la sala puede encontrarse con equipos usados por otra persona. Se mitiga avisando; no se impide. Si el negocio exigiera exclusividad total de la sala, en el servidor el cambio está concentrado en la cláusula `where` de `assertNoOverlap`; la interfaz replica la regla en sus comprobaciones previas y habría que ajustarla también. Los tests de `reservations.room-vs-equipment.test.ts` indican qué comportamientos cambian.
+
+### Exclusión mutua en proceso, y su límite con varias instancias
+
+Crear, editar y cancelar una reserva (y, desde el último cambio, desactivar una sala o reemplazar su horario) **validan y escriben bajo un mismo candado** dentro de una transacción de Prisma.
+
+- **Por qué hace falta:** SQLite serializa las *escrituras*, pero «comprobar que no hay solapamiento y luego insertar» son dos pasos. Sin candado, dos peticiones simultáneas pueden pasar la comprobación a la vez y crear una doble reserva. Un test lanza 10 peticiones al mismo horario y exige exactamente 1 reserva y 9 `409`; al quitar el candado a propósito, falla.
+- **El límite:** el candado vive **dentro de un proceso de Node** (una cadena de promesas en memoria). Con **dos o más instancias** del servidor (varios procesos, un clúster, réplicas detrás de un balanceador), cada una tiene su propio candado y dos peticiones en procesos distintos podrían volver a pasar la comprobación a la vez. Este proyecto se ejecuta como una sola instancia, y por eso es suficiente.
+- **Cómo se reforzaría:** en PostgreSQL, con una restricción `EXCLUDE USING gist` sobre `tstzrange` (la propia base impide el solapamiento); o con transacciones serializables y reintento, o con un candado distribuido.
+- **Otro costo:** el candado es global, así que serializa las reservas de *todas* las salas. A esta escala no se nota; un candado por sala sería el siguiente paso.
+
+### Eliminación lógica de cuentas
+
+Borrar una cuenta **no elimina la fila**: se anonimiza.
+
+- **Por qué:** cada reserva pertenece a una persona (`Reservation.userId`) y el historial de las salas debe conservarse. Borrar la fila rompería esa relación o arrastraría las reservas pasadas.
+- **Qué ocurre:** se cancelan sus reservas activas futuras (el horario queda libre); el nombre pasa a «Cuenta eliminada», el correo a una dirección inutilizable y la contraseña a un valor aleatorio; se marca `deletedAt`. Las reservas pasadas quedan como registro **anónimo**. El correo original queda libre para volver a registrarse.
+- **Efectos inmediatos:** la cuenta no aparece en los listados, no puede iniciar sesión ni recuperar su contraseña, y su token deja de servir al instante (el rol y el estado se leen de la base en cada petición).
+- **Protecciones:** la única persona administradora no se puede eliminar (`409`); eliminar la propia cuenta exige la contraseña (`403` si no coincide, para no cerrar la sesión por un error de tecleo); un administrador no se elimina a sí mismo desde *Usuarios* (`400`).
+- **Lo que no hace:** no es reversible (no hay restaurar) y no borra copias de seguridad ni registros fuera de la base. Conservar datos anónimos de uso es una decisión deliberada para el historial.
 
 ## API
 
@@ -168,6 +198,10 @@ curl -s localhost:3000/api/reservations -H "Authorization: Bearer $TOKEN" -H 'Co
 - **Editar** una reserva no choca consigo misma; no se edita una reserva ya iniciada, cancelada o cuyo equipo pasó a mantenimiento.
 - **Cancelar** dos veces o una reserva ya finalizada devuelve `409`.
 - Un equipo no puede pasar a mantenimiento/baja con reservas futuras activas; una sala o equipo con historial no se borra.
+- **Desactivar una sala** (`PATCH active=false`) con reservas `ACTIVE` futuras responde `409` con la cantidad y la lista. Las canceladas y las que ya terminaron no cuentan; una reserva en curso sí. Solo se comprueba al pasar de activa a inactiva: editar otros campos o reactivar no se bloquea, y si el `409` salta no se aplica ningún cambio de la petición.
+- **Reemplazar el horario de operación** (`PUT /api/rooms/:id/hours`) responde `409` únicamente con las reservas futuras que **quedarían fuera** del nuevo horario, cada una con su motivo («cerrada ese día», «fuera del horario…»); el horario anterior no cambia. Usa la misma validación que al reservar (zona de la sala, mismo día local, `[apertura, cierre)`), de modo que no puede haber dos criterios distintos.
+- Ese `409` trae `details: { count, timezone, reservations, truncated }`: cada elemento incluye `id`, `startAt`, `endAt`, `equipmentId`, `equipmentName`, `userName` y, en el horario, `reason`; la lista se recorta a 50 y `count` es siempre el total. La interfaz lo muestra con el sistema de alertas, con las horas en la zona de la sala.
+- **Fuera de alcance:** cambiar la **zona horaria** de una sala reinterpreta su horario y podría dejar reservas fuera; esa comprobación no existe todavía.
 - **Concurrencia:** 10 peticiones simultáneas al mismo horario producen exactamente 1 reserva y 9 respuestas `409`.
 
 ## Interfaz
@@ -217,10 +251,20 @@ Usé Claude (Claude Code) como par de programación en todo el desarrollo, traba
 - **Verificar que los tests tienen dientes:** quité el candado de concurrencia a propósito y comprobé que el test fallaba; verifiqué la conversión de zonas horarias del cliente con casos de horario de verano en un script aparte.
 - **Errores propios, detectados y corregidos:** un commit mal etiquetado por un problema de comillas (se reescribió la rama antes de fusionar) y una restauración de archivo que corrompió acentos (se recuperó desde git). Quedaron anotados.
 - **Verificación real:** además de los tests, probé en el navegador el flujo completo contra el servidor en ejecución.
+- **Lo que se corrigió o se rechazó de lo generado:** la suposición de que `backend/.env` llegaba a la configuración (la IA incluso la había documentado; al comprobarla era falsa), `npm audit fix --force` (habría aplicado dos saltos de versión mayores de golpe), el primer punto de corte del menú móvil (al medirlo resultó corto) y un test antiguo que fijaba la regla anterior (se actualizó con una explicación, no se dejó fallar ni se borró). Los casos concretos y el porqué están en las entradas 19 a 22 de [docs/ia-prompts.md](docs/ia-prompts.md).
 
 ## Flujo de trabajo en GitHub
 
-`main` está protegida: solo se integra vía Pull Request (squash merge) desde ramas por funcionalidad (`chore/setup`, `docs/schema`, `feat/auth-usuarios`, `feat/salas`, `feat/equipos`, `feat/reservas`, `feat/ui`, `docs/readme`). Nunca hay push directo a `main`. Cada rama tiene commits pequeños con mensajes en formato *Conventional Commits* y cada PR corre lint, build y tests en GitHub Actions.
+`main` está protegida: solo se integra vía Pull Request (squash merge), la regla vale también para administradores y no admite *force-push* ni borrado de la rama. Cada cambio se hace en su propia rama por funcionalidad (`chore/*`, `docs/*`, `feat/*`, `fix/*`), con commits pequeños en formato *Conventional Commits*, y cada PR corre lint, build y tests en GitHub Actions antes de integrarse.
+
+**Una sola excepción, y es el inicio:** el único commit que entró directo a `main` es el **commit inicial** (`README.md` y `.gitignore`). Era inevitable: una rama protegida solo puede protegerse cuando ya existe, así que había que crear `main` y publicarla antes de activar la protección. Desde entonces, **todos los cambios entraron por PR**: más de 20 PRs fusionados con squash, sin commits de merge y sin ningún push directo. Se puede comprobar en el historial:
+
+```bash
+git log --first-parent --format="%h %s" main   # el único commit sin «(#N)» es el inicial
+git rev-list --merges --count main             # 0: no hay commits de merge
+```
+
+La lista completa de ramas y PRs está en [Pull requests](https://github.com/yaelrivera09/reservas-salas-computo/pulls?q=is%3Apr+is%3Amerged). Hubo una única reescritura de historia, con permiso explícito y en una rama de funcionalidad **aún sin fusionar** (`feat/equipos`, para corregir un mensaje de commit mal etiquetado); nunca se reescribió `main`.
 
 ## Limitaciones y mejoras futuras
 
