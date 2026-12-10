@@ -87,6 +87,66 @@ export async function assertNoOverlap(
   }
 }
 
+interface Actor {
+  sub: number;
+  role: 'ADMIN' | 'USER';
+}
+
+// Un usuario solo accede a sus reservas; el ADMIN a todas. Para el resto responde 404 (no revela existencia).
+async function loadOwned(tx: Tx, id: number, actor: Actor) {
+  const r = await tx.reservation.findUnique({ where: { id } });
+  if (!r || (actor.role !== 'ADMIN' && r.userId !== actor.sub)) {
+    throw new HttpError(404, 'Reserva no encontrada');
+  }
+  return r;
+}
+
+export function updateReservation(
+  id: number,
+  actor: Actor,
+  patch: { startAt?: Date; endAt?: Date; notes?: string | null },
+) {
+  return withLock(() =>
+    prisma.$transaction(async (tx) => {
+      const r = await loadOwned(tx, id, actor);
+      if (r.status !== 'ACTIVE') throw new HttpError(409, 'La reserva está cancelada');
+      if (r.startAt <= new Date()) {
+        throw new HttpError(409, 'La reserva ya comenzó o finalizó y no se puede modificar');
+      }
+      const startAt = patch.startAt ?? r.startAt;
+      const endAt = patch.endAt ?? r.endAt;
+      if (patch.startAt || patch.endAt) {
+        validateTimes(startAt, endAt);
+        await validateTarget(tx, r.roomId, r.equipmentId, startAt, endAt);
+        await assertNoOverlap(tx, r.roomId, r.equipmentId, startAt, endAt, r.id);
+      }
+      return tx.reservation.update({
+        where: { id },
+        data: { startAt, endAt, ...(patch.notes !== undefined ? { notes: patch.notes } : {}) },
+      });
+    }),
+  );
+}
+
+// Cancelación lógica: se conserva el historial y el horario queda libre.
+export function cancelReservation(id: number, actor: Actor) {
+  return withLock(() =>
+    prisma.$transaction(async (tx) => {
+      const r = await loadOwned(tx, id, actor);
+      if (r.status === 'CANCELLED') throw new HttpError(409, 'La reserva ya está cancelada');
+      if (r.endAt <= new Date()) throw new HttpError(409, 'La reserva ya finalizó');
+      return tx.reservation.update({
+        where: { id },
+        data: { status: 'CANCELLED', cancelledAt: new Date() },
+      });
+    }),
+  );
+}
+
+export async function getReservation(id: number, actor: Actor) {
+  return loadOwned(prisma, id, actor);
+}
+
 export interface NewReservation {
   userId: number;
   roomId: number;

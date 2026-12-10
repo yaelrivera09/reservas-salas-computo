@@ -1,7 +1,16 @@
+import type { Prisma } from '@prisma/client';
 import { Router } from 'express';
 import { z } from 'zod';
+import { prisma } from '../db.js';
+import { HttpError } from '../errors.js';
 import { requireAuth } from '../middleware/auth.js';
-import { createReservation } from '../services/reservations.js';
+import {
+  cancelReservation,
+  createReservation,
+  getReservation,
+  updateReservation,
+} from '../services/reservations.js';
+import { idParam } from './rooms.js';
 
 // Se exige offset (Z o ±hh:mm) para que el instante nunca sea ambiguo.
 const instant = z
@@ -17,13 +26,109 @@ const createSchema = z.object({
   notes: z.string().trim().max(500).nullish(),
 });
 
+// Solo se puede cambiar el horario y las notas; para otra sala/equipo se cancela y se vuelve a reservar.
+const updateSchema = z
+  .object({ startAt: instant, endAt: instant, notes: z.string().trim().max(500).nullable() })
+  .partial()
+  .refine((v) => Object.keys(v).length > 0, 'Envía al menos un campo');
+
+const listSchema = z.object({
+  roomId: z.coerce.number().int().positive().optional(),
+  equipmentId: z.coerce.number().int().positive().optional(),
+  userId: z.coerce.number().int().positive().optional(),
+  status: z.enum(['ACTIVE', 'CANCELLED']).optional(),
+  from: instant.optional(),
+  to: instant.optional(),
+});
+
+const availabilitySchema = z.object({ from: instant, to: instant });
+const MAX_RANGE_MS = 31 * 24 * 3600 * 1000;
+
 export const reservationsRouter = Router();
 
 reservationsRouter.post('/reservations', requireAuth, async (req, res, next) => {
   try {
     const data = createSchema.parse(req.body);
-    const reservation = await createReservation({ ...data, userId: req.auth!.sub });
-    res.status(201).json(reservation);
+    res.status(201).json(await createReservation({ ...data, userId: req.auth!.sub }));
+  } catch (e) {
+    next(e);
+  }
+});
+
+// USER: solo las suyas. ADMIN: todas (y puede filtrar por usuario).
+reservationsRouter.get('/reservations', requireAuth, async (req, res, next) => {
+  try {
+    const q = listSchema.parse(req.query);
+    const isAdmin = req.auth!.role === 'ADMIN';
+    const where: Prisma.ReservationWhereInput = {
+      userId: isAdmin ? q.userId : req.auth!.sub,
+      roomId: q.roomId,
+      equipmentId: q.equipmentId,
+      status: q.status,
+      // Se devuelven las que intersectan el rango [from, to)
+      ...(q.from ? { endAt: { gt: q.from } } : {}),
+      ...(q.to ? { startAt: { lt: q.to } } : {}),
+    };
+    res.json(
+      await prisma.reservation.findMany({
+        where,
+        orderBy: { startAt: 'asc' },
+        include: {
+          room: { select: { id: true, name: true } },
+          equipment: { select: { id: true, name: true } },
+          ...(isAdmin ? { user: { select: { id: true, name: true, email: true } } } : {}),
+        },
+      }),
+    );
+  } catch (e) {
+    next(e);
+  }
+});
+
+reservationsRouter.get('/reservations/:id', requireAuth, async (req, res, next) => {
+  try {
+    res.json(await getReservation(idParam.parse(req.params.id), req.auth!));
+  } catch (e) {
+    next(e);
+  }
+});
+
+reservationsRouter.patch('/reservations/:id', requireAuth, async (req, res, next) => {
+  try {
+    const patch = updateSchema.parse(req.body);
+    res.json(await updateReservation(idParam.parse(req.params.id), req.auth!, patch));
+  } catch (e) {
+    next(e);
+  }
+});
+
+reservationsRouter.post('/reservations/:id/cancel', requireAuth, async (req, res, next) => {
+  try {
+    res.json(await cancelReservation(idParam.parse(req.params.id), req.auth!));
+  } catch (e) {
+    next(e);
+  }
+});
+
+// Horarios ocupados de una sala (sin datos personales) para pintar el calendario de disponibilidad.
+reservationsRouter.get('/rooms/:id/availability', requireAuth, async (req, res, next) => {
+  try {
+    const id = idParam.parse(req.params.id);
+    const { from, to } = availabilitySchema.parse(req.query);
+    if (to <= from) throw new HttpError(400, 'El rango es inválido: to debe ser posterior a from');
+    if (to.getTime() - from.getTime() > MAX_RANGE_MS) {
+      throw new HttpError(400, 'El rango máximo es de 31 días');
+    }
+    const room = await prisma.room.findUnique({ where: { id } });
+    if (!room || (!room.active && req.auth!.role !== 'ADMIN')) {
+      throw new HttpError(404, 'Sala no encontrada');
+    }
+    const busy = await prisma.reservation.findMany({
+      where: { roomId: id, status: 'ACTIVE', startAt: { lt: to }, endAt: { gt: from } },
+      orderBy: { startAt: 'asc' },
+      select: { equipmentId: true, startAt: true, endAt: true },
+    });
+    res.json({ roomId: id, from, to, busy });
   } catch (e) {
     next(e);
   }
