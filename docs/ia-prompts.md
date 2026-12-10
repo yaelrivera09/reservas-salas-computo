@@ -52,7 +52,6 @@ Formato por entrada: **Prompt** → **Qué generó** → **Qué corregí/acepté
 - **Generó:** propuesta de stack, flujo de ramas/PRs, reglas de negocio y edge cases.
 - **Decisión:** stack acotado a Express + Prisma + SQLite + React/Vite; SQLite no tiene exclusion constraint, así que el solapamiento se valida en transacción.
 
-<<<<<<< HEAD
 ## 14. Filtros y orden de las reservas (feat/filtros-reservas)
 - **Pedido:** en "todas las reservas", ordenar por fecha en que se hizo o por las próximas a ocuparse, y filtrar por sala y por equipo.
 - **Decisiones mías:**
