@@ -28,6 +28,8 @@ erDiagram
         int capacity
         string description
         string timezone "IANA, default America/Mexico_City"
+        int minMinutes "duracion minima de una reserva, default 15"
+        int maxMinutes "duracion maxima de una reserva, default 240"
         boolean active
         datetime createdAt
     }
@@ -66,7 +68,7 @@ erDiagram
 | Tabla | Propósito | Restricciones clave |
 | --- | --- | --- |
 | `User` | Usuarios y rol básico (`ADMIN` administra salas/equipos; `USER` reserva). | `email` único. |
-| `Room` | Sala de cómputo. | `name` único; `timezone` para interpretar horarios. |
+| `Room` | Sala de cómputo. | `name` único; `timezone` para interpretar horarios; `minMinutes`/`maxMinutes` (múltiplos de 15, mínimo ≤ máximo) limitan la duración de sus reservas. |
 | `Equipment` | Equipo dentro de una sala. | FK a `Room`; `serialNumber` único; `status` controla si es reservable. |
 | `OperatingHour` | Horario de apertura por día de la semana. | Único `(roomId, dayOfWeek)`; sin fila = cerrado ese día. |
 | `Reservation` | Reserva de una sala completa o de un equipo. | Índices por `(roomId, startAt, endAt)` y `(equipmentId, startAt, endAt)` para la consulta de solapamiento. |
