@@ -1,4 +1,6 @@
 import { api, type Equipment, type Room } from '../api';
+import EquipmentMatrix, { STATUS_LABEL } from '../components/EquipmentMatrix';
+import { useNotify } from '../components/notify';
 import { Alert, useLoad } from '../components/ui';
 import { DAY_NAMES } from '../time';
 
@@ -22,8 +24,6 @@ export function HoursSummary({ room }: { room: Room }) {
   );
 }
 
-const STATUS_LABEL = { AVAILABLE: 'Disponible', MAINTENANCE: 'Mantenimiento', RETIRED: 'Baja' } as const;
-
 export default function Rooms({ onBook }: { onBook: (roomId: number) => void }) {
   const { data: rooms, error, loading } = useLoad(() => api<Room[]>('/rooms'), []);
 
@@ -45,6 +45,7 @@ export default function Rooms({ onBook }: { onBook: (roomId: number) => void }) 
 
 function RoomCard({ room, onBook }: { room: Room; onBook: (roomId: number) => void }) {
   const { data: equipment } = useLoad(() => api<Equipment[]>(`/rooms/${room.id}/equipment`), [room.id]);
+  const notify = useNotify();
   return (
     <article className="card">
       <div className="row between">
@@ -61,13 +62,31 @@ function RoomCard({ room, onBook }: { room: Room; onBook: (roomId: number) => vo
       </details>
       <details>
         <summary>Equipos ({equipment?.length ?? '…'})</summary>
-        <ul>
-          {equipment?.map((e) => (
-            <li key={e.id}>
-              {e.name} <span className={e.status === 'AVAILABLE' ? 'badge ok' : 'badge bad'}>{STATUS_LABEL[e.status]}</span>
-            </li>
-          ))}
-        </ul>
+        {equipment && equipment.length > 0 ? (
+          <>
+            <EquipmentMatrix
+              items={equipment}
+              onPick={(e) =>
+                void notify.show({
+                  title: e.name,
+                  tone: e.status === 'AVAILABLE' ? 'ok' : e.status === 'MAINTENANCE' ? 'error' : 'info',
+                  body: (
+                    <dl className="eq-details">
+                      <dt>Estado</dt>
+                      <dd>{STATUS_LABEL[e.status]}</dd>
+                      <dt>Tipo</dt>
+                      <dd>{e.type}</dd>
+                    </dl>
+                  ),
+                  closeLabel: 'Cerrar',
+                })
+              }
+            />
+            <p className="eq-caption muted">Verde: disponible · Rojo: en mantenimiento</p>
+          </>
+        ) : (
+          <p className="muted">Sin equipos registrados.</p>
+        )}
       </details>
       <button className="btn primary" disabled={!room.active} onClick={() => onBook(room.id)}>
         Reservar

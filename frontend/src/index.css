@@ -482,6 +482,17 @@ td {
 .modal p {
   margin: 0;
 }
+.modal ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.2rem;
+}
+.modal.info {
+  border-color: var(--primary);
+  border-width: 2px;
+}
+.modal.info .modal-icon {
+  background: var(--primary);
+}
 .modal dl {
   display: grid;
   grid-template-columns: max-content 1fr;
@@ -547,4 +558,65 @@ td {
 .eq-caption {
   margin: 0.5rem 0 0;
   font-size: 0.85rem;
+}
+.eq-matrix {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 8px;
+  margin-top: 0.75rem;
+}
+.eq-tile {
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.55rem 0.4rem;
+  min-height: 3.6rem;
+  border-radius: 10px;
+  border: 1px solid;
+  font: inherit;
+  color: var(--text);
+  text-align: center;
+  cursor: pointer;
+}
+.eq-tile:disabled {
+  cursor: default;
+}
+.eq-tile-name {
+  font-weight: 600;
+  font-size: 0.9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.eq-tile-state {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+.eq-tile.ok {
+  background: color-mix(in srgb, var(--ok) 26%, transparent);
+  border-color: var(--ok);
+}
+.eq-tile.off {
+  background: color-mix(in srgb, var(--danger) 30%, transparent);
+  border-color: var(--danger);
+}
+.eq-tile.gone {
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--muted) 25%, transparent) 0 6px, transparent 6px 12px);
+  border-color: var(--muted);
+  border-style: dashed;
+}
+.eq-tile:not(:disabled):hover {
+  filter: brightness(1.12);
+  transform: translateY(-1px);
+}
+.eq-details {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.25rem 1rem;
+  margin: 0;
+}
+.eq-details dt {
+  color: var(--muted);
+}
+.eq-details dd {
+  margin: 0;
 }

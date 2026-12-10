@@ -1,17 +1,12 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { api, ApiError, type Equipment, type EquipmentStatus, type Hour, type Room } from '../api';
-import { Alert, errorText, Field, Modal, useLoad } from '../components/ui';
+import EquipmentMatrix, { STATUS_LABEL } from '../components/EquipmentMatrix';
+import { useNotify } from '../components/notify';
+import { Alert, Field, useLoad } from '../components/ui';
 import { DAY_NAMES } from '../time';
 
 const ORDER = [1, 2, 3, 4, 5, 6, 0];
-type Msg = { kind: 'ok' | 'error'; text: string } | null;
-interface Notice {
-  tone: 'ok' | 'error';
-  title: string;
-  body: ReactNode;
-  room?: Room;
-}
-type Run = (fn: () => Promise<unknown>, ok: string) => Promise<boolean>;
+type Run = (fn: () => Promise<unknown>, okTitle: string, okBody?: ReactNode) => Promise<boolean>;
 
 interface DayRow {
   open: boolean;
@@ -40,53 +35,64 @@ function hoursToBody(rows: HoursState): Hour[] {
 
 export default function AdminRooms() {
   const { data: rooms, error, loading, reload } = useLoad(() => api<Room[]>('/rooms'), []);
-  const [msg, setMsg] = useState<Msg>(null);
   const [openId, setOpenId] = useState<number | null>(null);
+  const notify = useNotify();
 
-  const [confirmRoom, setConfirmRoom] = useState<Room | null>(null);
-  const [deleting, setDeleting] = useState(false);
-  const [notice, setNotice] = useState<Notice | null>(null);
-
-  const run: Run = async (fn, ok) => {
-    let success = true;
+  /** Ejecuta una acción y la comunica con la alerta de éxito o de error. Devuelve si salió bien. */
+  const run: Run = async (fn, okTitle, okBody) => {
     try {
       await fn();
-      setMsg({ kind: 'ok', text: ok });
+      reload();
+      await notify.ok(okTitle, okBody);
+      return true;
     } catch (e) {
-      success = false;
-      setMsg({ kind: 'error', text: errorText(e) });
+      reload();
+      await notify.error(e, { title: `No se pudo completar: ${okTitle.charAt(0).toLowerCase()}${okTitle.slice(1)}` });
+      return false;
     }
-    reload();
-    return success;
   };
 
-  // Estas alertas viven aquí (y no en el panel de la sala) porque al borrarla el panel desaparece.
+  const setActive = (room: Room, active: boolean) =>
+    run(
+      () => api(`/rooms/${room.id}`, { method: 'PATCH', body: { active } }),
+      active ? 'Sala activada' : 'Sala desactivada',
+      <p>
+        <strong>{room.name}</strong> {active ? 'ya está visible para reservar.' : 'dejó de aparecer para reservar; sus reservas se conservan.'}
+      </p>,
+    );
+
+  // La confirmación y los resultados viven aquí (y no en el panel de la sala) porque al borrarla el panel desaparece.
   async function deleteRoom(room: Room) {
-    setDeleting(true);
-    setMsg(null);
+    const accepted = await notify.confirm({
+      title: `¿Borrar «${room.name}»?`,
+      body: (
+        <>
+          <p>Se eliminarán también todos sus equipos y su horario. Esta acción no se puede deshacer.</p>
+          <p className="muted">Si la sala tiene reservas no se borrará.</p>
+        </>
+      ),
+      confirmLabel: 'Sí, borrar',
+      danger: true,
+    });
+    if (!accepted) return;
     try {
       const r = await api<{ equipmentDeleted: number }>(`/rooms/${room.id}`, { method: 'DELETE' });
       setOpenId(null);
-      setNotice({
-        tone: 'ok',
-        title: 'Sala eliminada',
-        body: (
-          <p>
-            La sala <strong>{room.name}</strong> se eliminó correctamente
-            {r.equipmentDeleted > 0
-              ? `, junto con sus ${r.equipmentDeleted} equipo${r.equipmentDeleted === 1 ? '' : 's'} y su horario.`
-              : ' junto con su horario.'}
-          </p>
-        ),
-      });
       reload();
+      await notify.ok(
+        'Sala eliminada',
+        <p>
+          La sala <strong>{room.name}</strong> se eliminó correctamente
+          {r.equipmentDeleted > 0
+            ? `, junto con sus ${r.equipmentDeleted} equipo${r.equipmentDeleted === 1 ? '' : 's'} y su horario.`
+            : ' junto con su horario.'}
+        </p>,
+      );
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
         const d = e.details as { reservations: number; active: number };
-        setNotice({
-          tone: 'error',
+        await notify.error(e, {
           title: 'No es posible borrar la sala',
-          room,
           body: (
             <>
               <p>
@@ -97,18 +103,16 @@ export default function AdminRooms() {
                   : ' (todas pasadas o canceladas).'}
               </p>
               <p className="muted">
-                Para conservar el historial, una sala con reservas no se puede borrar. Puedes desactivarla: dejará de
-                aparecer para reservar y sus reservas se conservan.
+                Para conservar el historial, una sala con reservas no se puede borrar. Puedes desactivarla: dejará de aparecer para reservar y sus
+                reservas se conservan.
               </p>
             </>
           ),
+          actions: room.active ? [{ label: 'Desactivar sala', onClick: () => void setActive(room, false) }] : undefined,
         });
       } else {
-        setNotice({ tone: 'error', title: 'No se pudo borrar la sala', body: <p>{errorText(e)}</p> });
+        await notify.error(e, { title: 'No se pudo borrar la sala' });
       }
-    } finally {
-      setConfirmRoom(null);
-      setDeleting(false);
     }
   }
 
@@ -118,43 +122,6 @@ export default function AdminRooms() {
         <h2>Nueva sala</h2>
         <NewRoomForm run={run} />
       </section>
-      {confirmRoom && (
-        <Modal title={`¿Borrar «${confirmRoom.name}»?`} tone="warn" onClose={() => !deleting && setConfirmRoom(null)}>
-          <p>Se eliminarán también todos sus equipos y su horario. Esta acción no se puede deshacer.</p>
-          <p className="muted">Si la sala tiene reservas no se borrará.</p>
-          <div className="row">
-            <button className="btn danger" disabled={deleting} onClick={() => deleteRoom(confirmRoom)}>
-              {deleting ? 'Borrando…' : 'Sí, borrar'}
-            </button>
-            <button className="btn" disabled={deleting} autoFocus onClick={() => setConfirmRoom(null)}>
-              Cancelar
-            </button>
-          </div>
-        </Modal>
-      )}
-      {notice && (
-        <Modal title={notice.title} tone={notice.tone} onClose={() => setNotice(null)}>
-          {notice.body}
-          <div className="row">
-            <button className="btn primary" autoFocus onClick={() => setNotice(null)}>
-              {notice.tone === 'ok' ? 'Aceptar' : 'Entendido'}
-            </button>
-            {notice.room?.active && (
-              <button
-                className="btn"
-                onClick={async () => {
-                  const room = notice.room!;
-                  setNotice(null);
-                  await run(() => api(`/rooms/${room.id}`, { method: 'PATCH', body: { active: false } }), `Sala «${room.name}» desactivada.`);
-                }}
-              >
-                Desactivar sala
-              </button>
-            )}
-          </div>
-        </Modal>
-      )}
-      {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
       {error && <Alert>{error}</Alert>}
       {loading && !rooms && <p className="muted">Cargando…</p>}
       {rooms?.map((room) => (
@@ -167,7 +134,9 @@ export default function AdminRooms() {
               {openId === room.id ? 'Cerrar' : 'Administrar'}
             </button>
           </div>
-          {openId === room.id && <RoomPanel room={room} run={run} onDelete={() => setConfirmRoom(room)} />}
+          {openId === room.id && (
+            <RoomPanel room={room} run={run} onDelete={() => void deleteRoom(room)} onToggleActive={() => void setActive(room, !room.active)} />
+          )}
         </section>
       ))}
     </>
@@ -268,7 +237,10 @@ function NewRoomForm({ run }: { run: Run }) {
     }));
     const ok = await run(
       () => api('/rooms', { method: 'POST', body: { ...base, operatingHours: hoursToBody(hours), equipment } }),
-      'Sala creada con su horario y sus equipos.',
+      'Sala creada',
+      <p>
+        La sala <strong>{String(base.name)}</strong> se creó con su horario y {n} equipo{n === 1 ? '' : 's'}.
+      </p>,
     );
     if (ok) {
       setHours(defaultHours());
@@ -352,7 +324,17 @@ function EquipmentGrid({
   );
 }
 
-function RoomPanel({ room, run, onDelete }: { room: Room; run: Run; onDelete: () => void }) {
+function RoomPanel({
+  room,
+  run,
+  onDelete,
+  onToggleActive,
+}: {
+  room: Room;
+  run: Run;
+  onDelete: () => void;
+  onToggleActive: () => void;
+}) {
   return (
     <div className="page" style={{ margin: 0, padding: 0 }}>
       <div>
@@ -360,14 +342,17 @@ function RoomPanel({ room, run, onDelete }: { room: Room; run: Run; onDelete: ()
         <RoomForm
           room={room}
           submitLabel="Guardar cambios"
-          onSubmit={(body) => run(() => api(`/rooms/${room.id}`, { method: 'PATCH', body }), 'Sala actualizada.')}
+          onSubmit={(body) => run(() => api(`/rooms/${room.id}`, { method: 'PATCH', body }), 'Sala actualizada', <p>Los cambios de la sala quedaron guardados.</p>)}
         />
       </div>
       <HoursEditor room={room} run={run} />
       <EquipmentManager room={room} run={run} />
-      <div>
+      <div className="row">
         <button className="btn danger" onClick={onDelete}>
           Borrar sala
+        </button>
+        <button className="btn" onClick={onToggleActive} title={room.active ? 'Deja de aparecer para reservar; se conservan sus reservas' : 'Vuelve a aparecer para reservar'}>
+          {room.active ? 'Desactivar sala' : 'Activar sala'}
         </button>
       </div>
     </div>
@@ -420,7 +405,7 @@ function HoursEditor({ room, run }: { room: Room; run: Run }) {
 
   function save(e: FormEvent) {
     e.preventDefault();
-    run(() => api(`/rooms/${room.id}/hours`, { method: 'PUT', body: hoursToBody(rows) }), 'Horario guardado.');
+    run(() => api(`/rooms/${room.id}/hours`, { method: 'PUT', body: hoursToBody(rows) }), 'Horario guardado', <p>El horario de operación de la sala quedó actualizado.</p>);
   }
 
   return (
@@ -432,23 +417,76 @@ function HoursEditor({ room, run }: { room: Room; run: Run }) {
   );
 }
 
-const STATUS_LABEL: Record<EquipmentStatus, string> = {
-  AVAILABLE: 'Disponible',
-  MAINTENANCE: 'Mantenimiento',
-  RETIRED: 'Baja',
-};
-
 function EquipmentManager({ room, run }: { room: Room; run: Run }) {
   const { data: items, reload } = useLoad(() => api<Equipment[]>(`/rooms/${room.id}/equipment`), [room.id]);
   const [name, setName] = useState('');
   const [type, setType] = useState('Computadora');
   const [serial, setSerial] = useState('');
+  const notify = useNotify();
 
-  const act = async (fn: () => Promise<unknown>, ok: string) => {
-    const success = await run(fn, ok);
+  const act = async (fn: () => Promise<unknown>, okTitle: string, okBody?: ReactNode) => {
+    const success = await run(fn, okTitle, okBody);
     reload();
     return success;
   };
+
+  const setStatus = (eq: Equipment, status: EquipmentStatus) =>
+    act(
+      () => api(`/equipment/${eq.id}`, { method: 'PATCH', body: { status } }),
+      'Estado actualizado',
+      <p>
+        <strong>{eq.name}</strong> ahora está: {STATUS_LABEL[status].toLowerCase()}.
+      </p>,
+    );
+
+  async function removeEquipment(eq: Equipment) {
+    const accepted = await notify.confirm({
+      title: `¿Borrar ${eq.name}?`,
+      body: <p>Se elimina de la sala y no se puede deshacer. Si tiene reservas no se borrará: dalo de baja en su lugar.</p>,
+      confirmLabel: 'Sí, borrar',
+      danger: true,
+    });
+    if (!accepted) return;
+    try {
+      await api(`/equipment/${eq.id}`, { method: 'DELETE' });
+      reload();
+      await notify.ok('Equipo eliminado', <p>{eq.name} se eliminó de la sala.</p>);
+    } catch (e) {
+      await notify.error(e, {
+        title: 'No es posible borrar el equipo',
+        actions: eq.status !== 'RETIRED' ? [{ label: 'Dar de baja', onClick: () => void setStatus(eq, 'RETIRED') }] : undefined,
+      });
+    }
+  }
+
+  // Al pulsar un recuadro se muestran sus datos y las acciones posibles según su estado.
+  function openActions(eq: Equipment) {
+    const actions = [
+      ...(eq.status !== 'AVAILABLE' ? [{ label: 'Marcar disponible', onClick: () => void setStatus(eq, 'AVAILABLE') }] : []),
+      ...(eq.status !== 'MAINTENANCE' ? [{ label: 'Poner en mantenimiento', onClick: () => void setStatus(eq, 'MAINTENANCE') }] : []),
+      ...(eq.status !== 'RETIRED' ? [{ label: 'Dar de baja', onClick: () => void setStatus(eq, 'RETIRED') }] : []),
+      { label: 'Borrar equipo', onClick: () => void removeEquipment(eq) },
+    ];
+    void notify.show({
+      title: eq.name,
+      tone: eq.status === 'AVAILABLE' ? 'ok' : eq.status === 'MAINTENANCE' ? 'error' : 'info',
+      body: (
+        <dl className="eq-details">
+          <dt>Estado</dt>
+          <dd>{STATUS_LABEL[eq.status]}</dd>
+          <dt>Tipo</dt>
+          <dd>{eq.type}</dd>
+          <dt>N.º de serie</dt>
+          <dd>{eq.serialNumber ?? '—'}</dd>
+        </dl>
+      ),
+      actions,
+      closeLabel: 'Cerrar',
+    });
+  }
+
+  const maintenance = items?.filter((e) => e.status === 'MAINTENANCE').length ?? 0;
+  const retired = items?.filter((e) => e.status === 'RETIRED').length ?? 0;
 
   return (
     <div>
@@ -459,7 +497,10 @@ function EquipmentManager({ room, run }: { room: Room; run: Run }) {
           e.preventDefault();
           const ok = await act(
             () => api(`/rooms/${room.id}/equipment`, { method: 'POST', body: { name, type, serialNumber: serial || null } }),
-            'Equipo agregado.',
+            'Equipo agregado',
+            <p>
+              <strong>{name}</strong> se agregó a la sala.
+            </p>,
           );
           if (ok) {
             setName('');
@@ -480,51 +521,17 @@ function EquipmentManager({ room, run }: { room: Room; run: Run }) {
           <button className="btn primary">Agregar</button>
         </div>
       </form>
-      <div className="table-wrap">
-        <table>
-          <tbody>
-            {items?.map((eq) => (
-              <tr key={eq.id}>
-                <td>
-                  {eq.name}
-                  <br />
-                  <small className="muted">
-                    {eq.type}
-                    {eq.serialNumber ? ` · ${eq.serialNumber}` : ''}
-                  </small>
-                </td>
-                <td>
-                  <select
-                    value={eq.status}
-                    aria-label={`Estado de ${eq.name}`}
-                    onChange={(e) =>
-                      act(() => api(`/equipment/${eq.id}`, { method: 'PATCH', body: { status: e.target.value } }), 'Estado actualizado.')
-                    }
-                  >
-                    {Object.entries(STATUS_LABEL).map(([v, l]) => (
-                      <option key={v} value={v}>
-                        {l}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-                <td>
-                  <button
-                    className="btn small danger"
-                    onClick={() => {
-                      if (window.confirm(`¿Borrar ${eq.name}? Si tiene reservas, dalo de baja en su lugar.`)) {
-                        act(() => api(`/equipment/${eq.id}`, { method: 'DELETE' }), 'Equipo eliminado.');
-                      }
-                    }}
-                  >
-                    Borrar
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {items && items.length === 0 && <p className="muted">Esta sala todavía no tiene equipos.</p>}
+      {items && items.length > 0 && (
+        <>
+          <EquipmentMatrix items={items} onPick={openActions} />
+          <p className="eq-caption muted">
+            {items.length} equipo{items.length === 1 ? '' : 's'} · {maintenance} en mantenimiento
+            {retired > 0 ? ` · ${retired} de baja` : ''} · pulsa un recuadro para ver sus acciones
+          </p>
+        </>
+      )}
     </div>
   );
 }
+
