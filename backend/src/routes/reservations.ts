@@ -74,7 +74,7 @@ reservationsRouter.get('/reservations', requireAuth, async (req, res, next) => {
         where,
         orderBy: { startAt: 'asc' },
         include: {
-          room: { select: { id: true, name: true } },
+          room: { select: { id: true, name: true, timezone: true } },
           equipment: { select: { id: true, name: true } },
           ...(isAdmin ? { user: { select: { id: true, name: true, email: true } } } : {}),
         },
