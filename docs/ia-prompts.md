@@ -52,6 +52,17 @@ Formato por entrada: **Prompt** → **Qué generó** → **Qué corregí/acepté
 - **Generó:** propuesta de stack, flujo de ramas/PRs, reglas de negocio y edge cases.
 - **Decisión:** stack acotado a Express + Prisma + SQLite + React/Vite; SQLite no tiene exclusion constraint, así que el solapamiento se valida en transacción.
 
+## 15. Eliminar cuenta (feat/cuentas)
+- **Pedido:** que el usuario normal pueda borrar su cuenta y que el administrador tenga la opción de eliminar cuentas.
+- **Decisión de diseño que el pedido no resolvía:** ¿qué pasa con las reservas de una cuenta borrada? Una reserva exige usuario y borrar en cascada rompería el historial de las salas (el mismo principio que ya apliqué al no borrar salas con reservas). Elegí **eliminación lógica**: se cancelan sus reservas futuras (liberan el horario), se anonimizan los datos personales y se conserva el historial pasado. Requirió una migración (`User.deletedAt`).
+- **Detalles de seguridad que pensé:**
+  - Borrar la propia cuenta pide la **contraseña**; si es incorrecta devuelvo **403 y no 401**, porque la interfaz cierra la sesión ante un 401 y un error al teclear no debería sacar a la persona.
+  - Un token de una cuenta eliminada deja de servir al instante (se comprueba en cada petición, como el rol).
+  - **Nunca se elimina a la única persona administradora** (409) y un administrador no se borra desde la tabla de usuarios (usa «Mi cuenta»), para que no pueda dejar el sistema sin administración por accidente.
+  - El correo queda libre para volver a registrarse; la contraseña se reemplaza por un hash aleatorio.
+- **Tests:** 17 nuevos (contraseña incorrecta o ausente, última administradora, token anulado, horario liberado, historial conservado como «Cuenta eliminada», correo reutilizable, permisos).
+- **Verificado en el navegador** con cuentas desechables: eliminación por el administrador, borrado de mi propia cuenta con contraseña y alerta de error de inicio de sesión. Encontré un defecto menor: el botón «Entrar» quedaba en «Un momento…» mientras estaba abierta la alerta de error (esperaba la alerta antes de liberar el botón); lo corregí.
+
 ## 14. Filtros y orden de las reservas (feat/filtros-reservas)
 - **Pedido:** en "todas las reservas", ordenar por fecha en que se hizo o por las próximas a ocuparse, y filtrar por sala y por equipo.
 - **Decisiones mías:**

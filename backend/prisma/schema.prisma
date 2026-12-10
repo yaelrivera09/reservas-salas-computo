@@ -30,6 +30,8 @@ model User {
   passwordHash String
   role         Role          @default(USER)
   createdAt    DateTime      @default(now())
+  // Eliminación lógica: la cuenta se anonimiza para conservar el historial de reservas de las salas.
+  deletedAt    DateTime?
   reservations Reservation[]
 }
 

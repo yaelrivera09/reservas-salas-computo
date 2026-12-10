@@ -19,7 +19,7 @@ export default function Login() {
       if (mode === 'login') await login(email, password);
       else await register(name, email, password);
     } catch (err) {
-      await notify.error(err, { title: mode === 'login' ? 'No se pudo iniciar sesión' : 'No se pudo crear la cuenta' });
+      void notify.error(err, { title: mode === 'login' ? 'No se pudo iniciar sesión' : 'No se pudo crear la cuenta' });
     } finally {
       setBusy(false);
     }
