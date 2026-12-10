@@ -1,6 +1,6 @@
 ﻿# Reservas de Salas de Cómputo
 
-API REST y interfaz web para gestionar la reserva de salas de cómputo y sus equipos: alta de salas con horario de operación, equipos por sala, y reservas con validación de horarios, solapamientos y permisos por rol.
+API REST e interfaz web para gestionar la reserva de salas de cómputo y sus equipos: alta de salas con horario de operación, equipos por sala, y reservas con validación de horarios, solapamientos y permisos por rol.
 
 **Stack:** Node.js · Express · Prisma · SQLite · TypeScript · React · Vite · Vitest/Supertest · GitHub Actions.
 
@@ -109,7 +109,7 @@ Autenticación con `Authorization: Bearer <token>` (JWT, 8 h). Todas las rutas, 
 | GET | `/api/users` | `ADMIN` |
 | PATCH | `/api/users/:id/role` | `ADMIN` (no puede quitarse su propio rol) |
 | GET | `/api/rooms`, `/api/rooms/:id` | Autenticado (USER solo ve salas activas) |
-| POST | `/api/rooms` | `ADMIN` |
+| POST | `/api/rooms` | `ADMIN`. Acepta `operatingHours` y `equipment` opcionales: sala, horario y equipos se crean juntos o no se crea nada |
 | PATCH / DELETE | `/api/rooms/:id` | `ADMIN` (DELETE solo si no tiene equipos ni reservas) |
 | PUT | `/api/rooms/:id/hours` | `ADMIN` (reemplaza el horario semanal; días omitidos = cerrado) |
 | GET | `/api/rooms/:id/availability?from&to` | Autenticado. Horarios ocupados sin datos personales, máx. 31 días |
