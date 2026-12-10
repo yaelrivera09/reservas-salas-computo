@@ -52,7 +52,6 @@ Formato por entrada: **Prompt** → **Qué generó** → **Qué corregí/acepté
 - **Generó:** propuesta de stack, flujo de ramas/PRs, reglas de negocio y edge cases.
 - **Decisión:** stack acotado a Express + Prisma + SQLite + React/Vite; SQLite no tiene exclusion constraint, así que el solapamiento se valida en transacción.
 
-<<<<<<< HEAD
 ## 15. Eliminar cuenta (feat/cuentas)
 - **Pedido:** que el usuario normal pueda borrar su cuenta y que el administrador tenga la opción de eliminar cuentas.
 - **Decisión de diseño que el pedido no resolvía:** ¿qué pasa con las reservas de una cuenta borrada? Una reserva exige usuario y borrar en cascada rompería el historial de las salas (el mismo principio que ya apliqué al no borrar salas con reservas). Elegí **eliminación lógica**: se cancelan sus reservas futuras (liberan el horario), se anonimizan los datos personales y se conserva el historial pasado. Requirió una migración (`User.deletedAt`).
