@@ -17,13 +17,20 @@ export const requireAuth: RequestHandler = async (req, _res, next) => {
     return next(new HttpError(401, 'Token requerido'));
   }
   let sub: number;
+  let iat = 0;
   try {
-    sub = verifyToken(header.slice(7)).sub;
+    const payload = verifyToken(header.slice(7));
+    sub = payload.sub;
+    iat = payload.iat ?? 0;
   } catch {
     return next(new HttpError(401, 'Token inválido o expirado'));
   }
   try {
     const user = await prisma.user.findUnique({ where: { id: sub } });
+    // Cambiar o restablecer la contraseña cierra las sesiones anteriores (se compara en segundos, como el iat).
+    if (user?.passwordChangedAt && iat < Math.floor(user.passwordChangedAt.getTime() / 1000)) {
+      return next(new HttpError(401, 'Tu sesión terminó porque se cambió la contraseña. Inicia sesión de nuevo'));
+    }
     // Una cuenta eliminada deja de funcionar al instante, aunque su token siga vigente.
     if (!user || user.deletedAt) return next(new HttpError(401, 'Usuario no encontrado'));
     req.auth = { sub: user.id, role: user.role };

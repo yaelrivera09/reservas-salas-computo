@@ -1,10 +1,65 @@
 import { useState, type FormEvent } from 'react';
-import { api, type Reservation } from '../api';
+import { api, session, type Reservation } from '../api';
 import { useAuth } from '../auth';
 import { useNotify } from '../components/notify';
 import { Field, Modal, useLoad } from '../components/ui';
 
-/** Mi cuenta: datos básicos y borrado de la propia cuenta (cualquier rol). */
+/** Cambiar la contraseña conociendo la actual. Las demás sesiones se cierran; esta continúa con un token nuevo. */
+function ChangePassword() {
+  const notify = useNotify();
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (next !== confirm) {
+      void notify.show({ tone: 'error', title: 'Las contraseñas no coinciden', body: <p>Escribe la misma contraseña nueva en los dos campos.</p> });
+      return;
+    }
+    setBusy(true);
+    try {
+      const r = await api<{ token: string }>('/users/me/password', { method: 'POST', body: { currentPassword: current, newPassword: next } });
+      session.set(r.token); // la sesión actual sigue; las demás quedaron cerradas
+      setCurrent('');
+      setNext('');
+      setConfirm('');
+      void notify.ok('Contraseña actualizada', <p>Tu contraseña cambió. Las demás sesiones abiertas con la contraseña anterior se cerraron.</p>);
+    } catch (err) {
+      void notify.error(err, { title: 'No se pudo cambiar la contraseña' });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="card">
+      <h3>Cambiar contraseña</h3>
+      <form onSubmit={submit} className="grid-form">
+        <div className="form-row">
+          <Field label="Contraseña actual">
+            <input type="password" value={current} onChange={(e) => setCurrent(e.target.value)} required autoComplete="current-password" />
+          </Field>
+          <Field label="Contraseña nueva">
+            <input type="password" value={next} onChange={(e) => setNext(e.target.value)} required minLength={8} autoComplete="new-password" />
+          </Field>
+          <Field label="Repite la nueva">
+            <input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required minLength={8} autoComplete="new-password" />
+          </Field>
+        </div>
+        <p className="muted pw-hint">Mínimo 8 caracteres y distinta de la actual. Si la olvidas, puedes recuperarla desde la pantalla de inicio de sesión.</p>
+        <div>
+          <button className="btn primary" disabled={busy}>
+            {busy ? 'Guardando…' : 'Cambiar contraseña'}
+          </button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
+/** Mi cuenta: datos básicos, cambio de contraseña y borrado de la propia cuenta (cualquier rol). */
 export default function Account() {
   const { user, logout } = useAuth();
   const notify = useNotify();
@@ -56,6 +111,8 @@ export default function Account() {
           <dd>{user.role === 'ADMIN' ? 'Administrador' : 'Usuario'}</dd>
         </dl>
       </section>
+
+      <ChangePassword />
 
       <section className="card danger-zone">
         <h3>Eliminar mi cuenta</h3>

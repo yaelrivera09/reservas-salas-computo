@@ -68,6 +68,8 @@ export function errorTitle(e: unknown): string {
       return 'No se pudo completar por un conflicto';
     case 422:
       return 'No se puede completar la acción';
+    case 429:
+      return 'Demasiados intentos';
     default:
       return 'Error inesperado';
   }

@@ -1,6 +1,7 @@
 import cors from 'cors';
 import express from 'express';
 import { errorHandler } from './middleware/error.js';
+import { rateLimit } from './middleware/rateLimit.js';
 import { authRouter } from './routes/auth.js';
 import { equipmentRouter } from './routes/equipment.js';
 import { reservationsRouter } from './routes/reservations.js';
@@ -16,7 +17,8 @@ export function createApp() {
     res.json({ status: 'ok' });
   });
 
-  app.use('/api/auth', authRouter);
+  // Frena la fuerza bruta contra el login y el uso abusivo de la recuperación de contraseña.
+  app.use('/api/auth', rateLimit({ windowMs: 15 * 60_000, max: 50 }), authRouter);
   app.use('/api/users', usersRouter);
   app.use('/api/rooms', roomsRouter);
   app.use('/api', equipmentRouter);

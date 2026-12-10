@@ -19,6 +19,37 @@ export default function AdminUsers() {
     }
   }
 
+  // Para quien no puede recibir el correo: se genera un enlace (vence en 30 min, sirve una vez) y el
+  // administrador se lo entrega. El enlace solo se ve aquí, no se envía a ningún lado.
+  async function resetPassword(u: User) {
+    const accepted = await notify.confirm({
+      title: `¿Restablecer la contraseña de ${u.name}?`,
+      body: <p>Se genera un enlace de un solo uso. Quien lo abra podrá elegir una contraseña nueva para esta cuenta, así que entrégalo solo a {u.name}.</p>,
+      confirmLabel: 'Generar enlace',
+    });
+    if (!accepted) return;
+    try {
+      const r = await api<{ link: string; expiresAt: string }>(`/users/${u.id}/reset-password`, { method: 'POST' });
+      const minutes = Math.max(1, Math.round((new Date(r.expiresAt).getTime() - Date.now()) / 60000));
+      void notify.show({
+        tone: 'ok',
+        title: 'Enlace generado',
+        body: (
+          <>
+            <p>
+              Entrégalo a <strong>{u.name}</strong>. Vence en {minutes} minutos y solo sirve una vez; al usarlo se cierran sus sesiones abiertas.
+            </p>
+            <input readOnly value={r.link} onFocus={(e) => e.currentTarget.select()} aria-label="Enlace de restablecimiento" />
+          </>
+        ),
+        actions: [{ label: 'Copiar enlace', onClick: () => void navigator.clipboard?.writeText(r.link) }],
+        closeLabel: 'Cerrar',
+      });
+    } catch (e) {
+      await notify.error(e, { title: 'No se pudo generar el enlace' });
+    }
+  }
+
   async function removeAccount(u: User) {
     // Se avisa de cuántas reservas activas futuras se cancelarían antes de pedir la confirmación.
     let pending = 0;
@@ -93,14 +124,24 @@ export default function AdminUsers() {
                     </select>
                   </td>
                   <td>
-                    <button
-                      className="btn small danger"
-                      onClick={() => removeAccount(u)}
-                      disabled={u.id === me?.id}
-                      title={u.id === me?.id ? 'Para borrar tu cuenta usa «Mi cuenta»' : `Eliminar la cuenta de ${u.name}`}
-                    >
-                      Eliminar cuenta
-                    </button>
+                    <div className="row">
+                      <button
+                        className="btn small"
+                        onClick={() => resetPassword(u)}
+                        disabled={u.id === me?.id}
+                        title={u.id === me?.id ? 'Para cambiar tu contraseña usa «Mi cuenta»' : `Generar un enlace para que ${u.name} elija una contraseña nueva`}
+                      >
+                        Restablecer contraseña
+                      </button>
+                      <button
+                        className="btn small danger"
+                        onClick={() => removeAccount(u)}
+                        disabled={u.id === me?.id}
+                        title={u.id === me?.id ? 'Para borrar tu cuenta usa «Mi cuenta»' : `Eliminar la cuenta de ${u.name}`}
+                      >
+                        Eliminar cuenta
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
