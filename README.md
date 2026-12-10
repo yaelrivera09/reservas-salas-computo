@@ -12,12 +12,18 @@ frontend/  React + Vite + TypeScript
 docs/      Esquema de BD, diagrama de flujo, prompts de IA
 ```
 
+## Base de datos
+
+Esquema, diagrama ER y reglas de solapamiento en [docs/schema.md](docs/schema.md).
+
 ## Levantar el proyecto
 
 Requisitos: Node.js 22+.
 
 ```bash
 npm install
+cp backend/.env.example backend/.env      # en PowerShell: Copy-Item backend/.env.example backend/.env
+npm run db:migrate -w backend             # crea la BD SQLite y genera Prisma Client
 npm run dev:api   # API en http://localhost:3000  (GET /api/health)
 npm run dev:web   # UI en http://localhost:5173 (proxy /api -> :3000)
 ```

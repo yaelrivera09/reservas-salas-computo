@@ -1,0 +1,99 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  USER
+}
+
+enum EquipmentStatus {
+  AVAILABLE
+  MAINTENANCE
+  RETIRED
+}
+
+enum ReservationStatus {
+  ACTIVE
+  CANCELLED
+}
+
+model User {
+  id           Int           @id @default(autoincrement())
+  name         String
+  email        String        @unique
+  passwordHash String
+  role         Role          @default(USER)
+  createdAt    DateTime      @default(now())
+  reservations Reservation[]
+}
+
+model Room {
+  id             Int             @id @default(autoincrement())
+  name           String          @unique
+  location       String?
+  capacity       Int
+  description    String?
+  // Zona IANA en la que se interpretan los horarios de operación.
+  timezone       String          @default("America/Mexico_City")
+  active         Boolean         @default(true)
+  createdAt      DateTime        @default(now())
+  equipment      Equipment[]
+  operatingHours OperatingHour[]
+  reservations   Reservation[]
+}
+
+model Equipment {
+  id           Int             @id @default(autoincrement())
+  roomId       Int
+  name         String
+  type         String
+  serialNumber String?         @unique
+  status       EquipmentStatus @default(AVAILABLE)
+  createdAt    DateTime        @default(now())
+  room         Room            @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  reservations Reservation[]
+
+  @@index([roomId])
+}
+
+// Un bloque de apertura por sala y día. Sin fila para un día = sala cerrada ese día.
+model OperatingHour {
+  id        Int    @id @default(autoincrement())
+  roomId    Int
+  // 0 = domingo ... 6 = sábado
+  dayOfWeek Int
+  // Hora local de la sala, formato "HH:mm"
+  openTime  String
+  closeTime String
+  room      Room   @relation(fields: [roomId], references: [id], onDelete: Cascade)
+
+  @@unique([roomId, dayOfWeek])
+}
+
+// equipmentId nulo = reserva de la sala completa; con valor = reserva de un equipo.
+// Fechas en UTC, intervalo semiabierto [startAt, endAt).
+model Reservation {
+  id          Int               @id @default(autoincrement())
+  userId      Int
+  roomId      Int
+  equipmentId Int?
+  startAt     DateTime
+  endAt       DateTime
+  status      ReservationStatus @default(ACTIVE)
+  notes       String?
+  createdAt   DateTime          @default(now())
+  cancelledAt DateTime?
+  user        User              @relation(fields: [userId], references: [id], onDelete: Restrict)
+  room        Room              @relation(fields: [roomId], references: [id], onDelete: Restrict)
+  equipment   Equipment?        @relation(fields: [equipmentId], references: [id], onDelete: Restrict)
+
+  @@index([roomId, startAt, endAt])
+  @@index([equipmentId, startAt, endAt])
+  @@index([userId])
+}
