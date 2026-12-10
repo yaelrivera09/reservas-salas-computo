@@ -52,6 +52,14 @@ Formato por entrada: **Prompt** → **Qué generó** → **Qué corregí/acepté
 - **Generó:** propuesta de stack, flujo de ramas/PRs, reglas de negocio y edge cases.
 - **Decisión:** stack acotado a Express + Prisma + SQLite + React/Vite; SQLite no tiene exclusion constraint, así que el solapamiento se valida en transacción.
 
+## 10. Revisión funcional: fecha y borrado de salas (feat/fecha-y-borrado-salas)
+- **Pedido:** fecha de la reserva en DD/MM/AAAA; alerta más visual al borrar una sala con reservas y otra distinta cuando sí se borró.
+- **Decisiones mías:**
+  - El `<input type="date">` nativo muestra el formato del navegador y no se puede forzar, así que hice un campo de texto con máscara (`dates.ts`, con 7 tests: 31/02, bisiestos, pegar fechas ya formateadas) y un botón que abre el calendario nativo.
+  - Detecté un problema de diseño que el pedido no mencionaba: con la creación de salas con equipos, una sala sin ninguna reserva **no se podía borrar** si tenía equipos (yo mismo tuve que borrarlos uno por uno al limpiar pruebas). Ahora, sin reservas, se borra la sala con sus equipos y horario en una transacción; con reservas (incluido historial) responde 409 con cuántas tiene.
+  - Las alertas viven en el componente padre y no en el panel de la sala, porque al borrarla el panel desaparece y se llevaría la alerta de éxito. La de error ofrece "Desactivar sala" como salida.
+- **Tropiezo:** el servidor de desarrollo sirvió un módulo viejo ("Modal is not defined") aunque el código fuente y el build estaban bien; lo confirmé recargando y reiniciando el servidor antes de tocar nada.
+
 ## 9. Revisión funcional: reservar (feat/ui-reservar-mejoras)
 - **Pedido:** 6 cambios sobre la pantalla de reservar y el inicio de sesión (alerta con resumen, barra desde la hora actual, tooltips, sin solapar selección y ocupado, hueco más cercano por defecto, empezar en Salas).
 - **Reproducir antes de arreglar:** el "negro al iniciar sesión" lo reproduje primero: al cambiar de usuario quedaba activa la vista del anterior (p. ej. una de admin) que el nuevo usuario no puede ver. Se arregló reiniciando el estado de navegación por usuario y validando la vista según el rol.
