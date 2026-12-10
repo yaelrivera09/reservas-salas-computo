@@ -19,14 +19,19 @@ export function withLock<T>(fn: () => Promise<T>): Promise<T> {
 
 const MIN = 60 * 1000;
 
-// Reglas que solo dependen de las fechas (sin consultar la BD).
+/** 90 -> "1 h 30 min", 45 -> "45 min", 120 -> "2 h" */
+export function formatMinutes(total: number): string {
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  return [h ? `${h} h` : '', m ? `${m} min` : ''].filter(Boolean).join(' ');
+}
+
+// Reglas que solo dependen de las fechas (sin consultar la BD). La duración mínima y máxima las define
+// cada sala, así que se comprueban en validateTarget, que ya tiene la sala cargada.
 export function validateTimes(start: Date, end: Date, now = new Date()) {
-  const { minMinutes, maxMinutes, maxAdvanceDays } = config.reservation;
+  const { maxAdvanceDays } = config.reservation;
   if (end <= start) throw new HttpError(422, 'El fin debe ser posterior al inicio');
   if (start <= now) throw new HttpError(422, 'No se puede reservar en el pasado');
-  const minutes = (end.getTime() - start.getTime()) / MIN;
-  if (minutes < minMinutes) throw new HttpError(422, `La duración mínima es de ${minMinutes} minutos`);
-  if (minutes > maxMinutes) throw new HttpError(422, `La duración máxima es de ${maxMinutes / 60} horas`);
   if (start.getTime() - now.getTime() > maxAdvanceDays * 24 * 60 * MIN) {
     throw new HttpError(422, `Solo se puede reservar con hasta ${maxAdvanceDays} días de anticipación`);
   }
@@ -42,6 +47,15 @@ export async function validateTarget(
 ) {
   const room = await tx.room.findUnique({ where: { id: roomId }, include: { operatingHours: true } });
   if (!room || !room.active) throw new HttpError(404, 'Sala no encontrada o inactiva');
+
+  // Duración permitida en esta sala. Cambiar los límites no afecta a las reservas ya hechas, solo a las nuevas y a las ediciones.
+  const minutes = (end.getTime() - start.getTime()) / MIN;
+  if (minutes < room.minMinutes) {
+    throw new HttpError(422, `La duración mínima en esta sala es de ${formatMinutes(room.minMinutes)}`);
+  }
+  if (minutes > room.maxMinutes) {
+    throw new HttpError(422, `La duración máxima en esta sala es de ${formatMinutes(room.maxMinutes)}`);
+  }
 
   if (equipmentId != null) {
     const equipment = await tx.equipment.findUnique({ where: { id: equipmentId } });

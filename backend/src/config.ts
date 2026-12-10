@@ -3,8 +3,7 @@ export const config = {
   jwtSecret: process.env.JWT_SECRET ?? 'dev-secret-cambiar',
   jwtExpiresIn: '8h',
   reservation: {
-    minMinutes: 15,
-    maxMinutes: 240,
+    // La duración mínima y máxima ya no son globales: las define cada sala (Room.minMinutes / maxMinutes).
     maxAdvanceDays: 90,
   },
 };
