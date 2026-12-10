@@ -1,27 +1,27 @@
-import { useState } from 'react';
 import { api, type Role, type User } from '../api';
 import { useAuth } from '../auth';
-import { Alert, errorText, useLoad } from '../components/ui';
+import { useNotify } from '../components/notify';
+import { Alert, useLoad } from '../components/ui';
 
 export default function AdminUsers() {
   const { user: me } = useAuth();
   const { data, error, loading, reload } = useLoad(() => api<User[]>('/users'), []);
-  const [msg, setMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const notify = useNotify();
 
   async function setRole(u: User, role: Role) {
     try {
       await api(`/users/${u.id}/role`, { method: 'PATCH', body: { role } });
-      setMsg({ kind: 'ok', text: `${u.name} ahora es ${role === 'ADMIN' ? 'administrador' : 'usuario'}.` });
+      reload();
+      await notify.ok('Rol actualizado', <p>{u.name} ahora es {role === 'ADMIN' ? 'administrador' : 'usuario'}.</p>);
     } catch (e) {
-      setMsg({ kind: 'error', text: errorText(e) });
+      reload();
+      await notify.error(e, { title: 'No se pudo cambiar el rol' });
     }
-    reload();
   }
 
   return (
     <section className="card">
       <h2>Usuarios</h2>
-      {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
       {error && <Alert>{error}</Alert>}
       {loading && !data && <p className="muted">Cargando…</p>}
       {data && (

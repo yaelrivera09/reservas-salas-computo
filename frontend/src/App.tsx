@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { type User } from './api';
 import { AuthProvider, useAuth } from './auth';
+import { NotifyProvider } from './components/notify';
 import AdminRooms from './pages/AdminRooms';
 import AdminUsers from './pages/AdminUsers';
 import Book, { type BookPrefs } from './pages/Book';
@@ -81,8 +82,10 @@ function Authenticated({ user }: { user: User }) {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <Shell />
-    </AuthProvider>
+    <NotifyProvider>
+      <AuthProvider>
+        <Shell />
+      </AuthProvider>
+    </NotifyProvider>
   );
 }

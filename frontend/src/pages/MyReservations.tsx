@@ -2,7 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { api, type Reservation } from '../api';
 import { useAuth } from '../auth';
 import DateField from '../components/DateField';
-import { Alert, errorText, Field, useLoad } from '../components/ui';
+import { useNotify } from '../components/notify';
+import { Alert, Field, useLoad } from '../components/ui';
 import { fmtDate, fmtTime, localDate, localTime, zonedToUtc } from '../time';
 
 export default function MyReservations() {
@@ -14,17 +15,31 @@ export default function MyReservations() {
     [status],
   );
   const [editing, setEditing] = useState<number | null>(null);
-  const [msg, setMsg] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const notify = useNotify();
 
   async function cancel(r: Reservation) {
-    if (!window.confirm(`¿Cancelar la reserva de ${r.room?.name}?`)) return;
+    const tz = r.room?.timezone ?? 'UTC';
+    const ok = await notify.confirm({
+      title: '¿Cancelar la reserva?',
+      body: (
+        <p>
+          {r.room?.name} · {r.equipment?.name ?? 'Sala completa'} · {fmtDate(r.startAt, tz)}, {fmtTime(r.startAt, tz)} – {fmtTime(r.endAt, tz)}. El
+          horario quedará libre para otras personas.
+        </p>
+      ),
+      confirmLabel: 'Sí, cancelar reserva',
+      cancelLabel: 'Conservarla',
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await api(`/reservations/${r.id}/cancel`, { method: 'POST' });
-      setMsg({ kind: 'ok', text: 'Reserva cancelada.' });
+      reload();
+      await notify.ok('Reserva cancelada', <p>La reserva de {r.room?.name} se canceló y el horario quedó libre.</p>);
     } catch (e) {
-      setMsg({ kind: 'error', text: errorText(e) });
+      reload();
+      await notify.error(e, { title: 'No se pudo cancelar la reserva' });
     }
-    reload();
   }
 
   return (
@@ -39,7 +54,6 @@ export default function MyReservations() {
           </select>
         </Field>
       </div>
-      {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
       {error && <Alert>{error}</Alert>}
       {loading && !data && <p className="muted">Cargando…</p>}
       {data && data.length === 0 && <p className="muted">No hay reservas para mostrar.</p>}
@@ -82,8 +96,8 @@ export default function MyReservations() {
                           r={r}
                           onDone={(ok) => {
                             setEditing(null);
-                            if (ok) setMsg({ kind: 'ok', text: 'Reserva actualizada.' });
                             reload();
+                            if (ok) void notify.ok('Reserva actualizada', <p>El nuevo horario de la reserva quedó guardado.</p>);
                           }}
                         />
                       ) : (
@@ -125,13 +139,12 @@ function EditForm({ r, onDone }: { r: Reservation; onDone: (ok: boolean) => void
   const [date, setDate] = useState(localDate(r.startAt, tz));
   const [start, setStart] = useState(localTime(r.startAt, tz));
   const [end, setEnd] = useState(localTime(r.endAt, tz));
-  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const notify = useNotify();
 
   async function save(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
-    setError(null);
     try {
       await api(`/reservations/${r.id}`, {
         method: 'PATCH',
@@ -139,8 +152,8 @@ function EditForm({ r, onDone }: { r: Reservation; onDone: (ok: boolean) => void
       });
       onDone(true);
     } catch (err) {
-      setError(errorText(err));
       setBusy(false);
+      await notify.error(err, { title: 'No se pudo cambiar el horario' });
     }
   }
 
@@ -151,7 +164,6 @@ function EditForm({ r, onDone }: { r: Reservation; onDone: (ok: boolean) => void
         <input type="time" step={900} value={start} onChange={(e) => setStart(e.target.value)} required aria-label="Inicio" />
         <input type="time" step={900} value={end} onChange={(e) => setEnd(e.target.value)} required aria-label="Fin" />
       </div>
-      {error && <Alert>{error}</Alert>}
       <div className="row">
         <button className="btn small primary" disabled={busy}>
           Guardar
