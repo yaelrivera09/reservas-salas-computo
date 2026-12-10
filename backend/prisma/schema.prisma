@@ -24,15 +24,31 @@ enum ReservationStatus {
 }
 
 model User {
-  id           Int           @id @default(autoincrement())
-  name         String
-  email        String        @unique
-  passwordHash String
-  role         Role          @default(USER)
-  createdAt    DateTime      @default(now())
+  id                Int             @id @default(autoincrement())
+  name              String
+  email             String          @unique
+  passwordHash      String
+  role              Role            @default(USER)
+  createdAt         DateTime        @default(now())
   // Eliminación lógica: la cuenta se anonimiza para conservar el historial de reservas de las salas.
-  deletedAt    DateTime?
-  reservations Reservation[]
+  deletedAt         DateTime?
+  // Se actualiza al cambiar o restablecer la contraseña: los tokens emitidos antes dejan de valer.
+  passwordChangedAt DateTime?
+  reservations      Reservation[]
+  passwordResets    PasswordReset[]
+}
+
+// Enlace de un solo uso para restablecer la contraseña. Solo se guarda el hash del token.
+model PasswordReset {
+  id        Int       @id @default(autoincrement())
+  userId    Int
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
 }
 
 model Room {
