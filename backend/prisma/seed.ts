@@ -21,6 +21,25 @@ async function main() {
       },
     });
   }
+  // Salas de ejemplo: lunes a viernes 08:00-20:00, sábado 09:00-14:00, domingo cerrado.
+  const week = [1, 2, 3, 4, 5].map((dayOfWeek) => ({ dayOfWeek, openTime: '08:00', closeTime: '20:00' }));
+  week.push({ dayOfWeek: 6, openTime: '09:00', closeTime: '14:00' });
+  const rooms = [
+    { name: 'Laboratorio A', location: 'Edificio 1, planta baja', capacity: 24, equipment: ['PC-A01', 'PC-A02', 'PC-A03'] },
+    { name: 'Laboratorio B', location: 'Edificio 1, piso 2', capacity: 16, equipment: ['PC-B01', 'PC-B02'] },
+  ];
+  for (const r of rooms) {
+    if (await prisma.room.findUnique({ where: { name: r.name } })) continue;
+    await prisma.room.create({
+      data: {
+        name: r.name,
+        location: r.location,
+        capacity: r.capacity,
+        operatingHours: { create: week },
+        equipment: { create: r.equipment.map((name) => ({ name, type: 'Computadora', serialNumber: `SN-${name}` })) },
+      },
+    });
+  }
   console.log('Seed listo: admin@salas.local / Admin1234, usuario@salas.local / Usuario1234');
 }
 

@@ -31,6 +31,7 @@ describe('consultar reservas', () => {
     const mine = await request(app).get('/api/reservations').set(user.auth);
     expect(mine.body).toHaveLength(1);
     expect(mine.body[0].user).toBeUndefined();
+    expect(mine.body[0].room).toMatchObject({ name: 'Lab', timezone: 'America/Mexico_City' });
 
     const all = await request(app).get('/api/reservations').set(admin.auth);
     expect(all.body).toHaveLength(2);
