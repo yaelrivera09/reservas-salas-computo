@@ -52,6 +52,16 @@ Formato por entrada: **Prompt** → **Qué generó** → **Qué corregí/acepté
 - **Generó:** propuesta de stack, flujo de ramas/PRs, reglas de negocio y edge cases.
 - **Decisión:** stack acotado a Express + Prisma + SQLite + React/Vite; SQLite no tiene exclusion constraint, así que el solapamiento se valida en transacción.
 
+## 11. Revisión funcional: barras por equipo y regla sala/equipo (feat/barras-por-equipo)
+- **Pedido:** una barra por equipo y por la sala completa; con la sala completa reservada no se puede apartar un equipo, pero si solo hay un equipo apartado la sala sí se puede reservar, avisando qué equipo no está disponible; mostrar también los equipos en mantenimiento.
+- **Lo que detecté antes de programar:** el pedido **contradice la regla que yo había implementado y documentado** (sala completa y equipo se bloqueaban mutuamente). No lo traté como un detalle de interfaz: cambié la regla en el backend (asimétrica: la sala completa solo choca con otra sala completa; un equipo choca con la sala completa o con ese equipo), reescribí el test que fijaba la regla vieja, añadí tests de edición (mover una reserva respeta la misma regla) y actualicé README y `schema.md`. Lo dejé explícito en el PR para que se pueda discutir.
+- **Decisiones mías:**
+  - Los equipos apartados se muestran en ámbar dentro de la barra de la sala completa (aviso, no bloqueo) y rojo en su propia barra; el mantenimiento va rayado todo el día.
+  - La lógica de "qué equipos no estarán disponibles" es una función pura con 4 tests; el aviso sale antes de reservar y de nuevo en el resumen.
+  - Pulsar el nombre de una fila elige esa sala o equipo (menos clics y deja ver qué se reserva).
+  - Las filas se desplazan dentro de un contenedor para que una sala con muchos equipos no alargue la página.
+- **Verificado en el navegador** con un escenario armado por API (dos equipos reservados con horarios distintos y uno en mantenimiento): barras por equipo, aviso de no disponibles, reserva de la sala completa con resumen y rechazo al apartar un equipo dentro de la sala reservada. Después cancelé mis reservas de prueba y restauré el equipo.
+
 ## 10. Revisión funcional: fecha y borrado de salas (feat/fecha-y-borrado-salas)
 - **Pedido:** fecha de la reserva en DD/MM/AAAA; alerta más visual al borrar una sala con reservas y otra distinta cuando sí se borró.
 - **Decisiones mías:**
