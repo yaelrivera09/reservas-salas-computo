@@ -156,7 +156,7 @@ roomsRouter.put('/:id/hours', requireRole('ADMIN'), async (req, res, next) => {
   }
 });
 
-// Solo se borra una sala sin equipos ni reservas; en otro caso se debe desactivar (active=false).
+// Una sala con reservas no se borra (se desactiva con active=false); sin reservas se borra con sus equipos.
 roomsRouter.delete('/:id', requireRole('ADMIN'), async (req, res, next) => {
   try {
     const id = idParam.parse(req.params.id);
@@ -165,11 +165,22 @@ roomsRouter.delete('/:id', requireRole('ADMIN'), async (req, res, next) => {
       include: { _count: { select: { equipment: true, reservations: true } } },
     });
     if (!room) throw new HttpError(404, 'Sala no encontrada');
-    if (room._count.equipment > 0 || room._count.reservations > 0) {
-      throw new HttpError(409, 'La sala tiene equipos o reservas; desactívala en lugar de borrarla');
+    // Cualquier reserva (también cancelada o pasada) bloquea el borrado para conservar el historial.
+    if (room._count.reservations > 0) {
+      const active = await prisma.reservation.count({
+        where: { roomId: id, status: 'ACTIVE', endAt: { gt: new Date() } },
+      });
+      throw new HttpError(409, 'La sala tiene reservas y no se puede borrar', {
+        reservations: room._count.reservations,
+        active,
+      });
     }
-    await prisma.room.delete({ where: { id } });
-    res.status(204).end();
+    // Sin reservas, sus equipos y su horario no tienen historial que proteger: se borran con la sala.
+    await prisma.$transaction([
+      prisma.equipment.deleteMany({ where: { roomId: id } }),
+      prisma.room.delete({ where: { id } }),
+    ]);
+    res.json({ id, name: room.name, equipmentDeleted: room._count.equipment });
   } catch (e) {
     next(e);
   }
