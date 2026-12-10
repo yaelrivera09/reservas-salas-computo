@@ -1,5 +1,6 @@
 import cors from 'cors';
 import express from 'express';
+import { errorHandler } from './middleware/error.js';
 
 export function createApp() {
   const app = express();
@@ -14,5 +15,6 @@ export function createApp() {
     res.status(404).json({ error: 'Ruta no encontrada' });
   });
 
+  app.use(errorHandler);
   return app;
 }
