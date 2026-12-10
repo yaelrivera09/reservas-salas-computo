@@ -86,19 +86,23 @@
 * {
   box-sizing: border-box;
 }
+/* El fondo vive en <html> (el lienzo completo). Si estuviera en <body>, el margen superior de la barra
+   flotante colapsaría con el del body y dejaría arriba una franja con el color plano, sin degradado. */
 html {
-  background: var(--bg);
-}
-body {
-  margin: 0;
-  min-height: 100vh;
-  color: var(--text);
+  min-height: 100%;
   background-color: var(--bg);
   background-image:
     radial-gradient(900px 600px at 8% -5%, var(--aura-1), transparent 62%),
     radial-gradient(800px 520px at 100% 0%, var(--aura-2), transparent 58%),
     radial-gradient(700px 500px at 60% 112%, var(--aura-3), transparent 62%);
   background-attachment: fixed;
+}
+body {
+  margin: 0;
+  min-height: 100vh;
+  color: var(--text);
+  /* flow-root: contiene los márgenes de los hijos y evita el colapso descrito arriba */
+  display: flow-root;
 }
 h1 {
   font-size: 1.45rem;
