@@ -24,6 +24,7 @@ Requisitos: Node.js 22+.
 npm install
 cp backend/.env.example backend/.env      # en PowerShell: Copy-Item backend/.env.example backend/.env
 npm run db:migrate -w backend             # crea la BD SQLite y genera Prisma Client
+npm run db:seed -w backend                # usuarios demo (admin@salas.local / Admin1234)
 npm run dev:api   # API en http://localhost:3000  (GET /api/health)
 npm run dev:web   # UI en http://localhost:5173 (proxy /api -> :3000)
 ```
@@ -35,6 +36,18 @@ npm run dev:web   # UI en http://localhost:5173 (proxy /api -> :3000)
 | `npm run lint`  | ESLint sobre backend y frontend    |
 | `npm run build` | Compila backend y frontend         |
 | `npm test`      | Tests del backend                  |
+
+## API
+
+| Método | Ruta | Acceso |
+| --- | --- | --- |
+| POST | `/api/auth/register` | Público (crea rol `USER`) |
+| POST | `/api/auth/login` | Público |
+| GET | `/api/users/me` | Autenticado |
+| GET | `/api/users` | `ADMIN` |
+| PATCH | `/api/users/:id/role` | `ADMIN` |
+
+Autenticación con `Authorization: Bearer <token>` (JWT). El rol se consulta en BD en cada petición.
 
 ## Flujo de trabajo
 
