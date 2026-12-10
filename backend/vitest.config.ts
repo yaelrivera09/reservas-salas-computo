@@ -7,6 +7,7 @@ export default defineConfig({
     env: {
       DATABASE_URL: 'file:./test.db',
       JWT_SECRET: 'test-secret',
+      CORS_ORIGIN: 'http://localhost:5173',
     },
   },
 });

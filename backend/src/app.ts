@@ -1,5 +1,7 @@
 import cors from 'cors';
 import express from 'express';
+import helmet from 'helmet';
+import { config } from './config.js';
 import { errorHandler } from './middleware/error.js';
 import { rateLimit } from './middleware/rateLimit.js';
 import { authRouter } from './routes/auth.js';
@@ -10,7 +12,18 @@ import { usersRouter } from './routes/users.js';
 
 export function createApp() {
   const app = express();
-  app.use(cors());
+  // Cabeceras de seguridad (nosniff, HSTS, sin X-Powered-By, etc.).
+  app.use(helmet());
+  // Solo los orígenes de CORS_ORIGIN pueden llamar a la API desde un navegador. La autenticación va en la
+  // cabecera Authorization (no en cookies), así que no se habilitan credenciales.
+  app.use(
+    cors({
+      origin: config.corsOrigins,
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+      allowedHeaders: ['Content-Type', 'Authorization'],
+      maxAge: 600,
+    }),
+  );
   app.use(express.json());
 
   app.get('/api/health', (_req, res) => {
