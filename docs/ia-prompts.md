@@ -52,7 +52,6 @@ Formato por entrada: **Prompt** → **Qué generó** → **Qué corregí/acepté
 - **Generó:** propuesta de stack, flujo de ramas/PRs, reglas de negocio y edge cases.
 - **Decisión:** stack acotado a Express + Prisma + SQLite + React/Vite; SQLite no tiene exclusion constraint, así que el solapamiento se valida en transacción.
 
-<<<<<<< HEAD
 ## 17. Lista de salas, franja del fondo y duración por sala (feat/admin-salas-lista-y-duracion)
 - **Pedido:** (1) en administrar salas ver primero la lista y un botón abajo a la derecha para crear; (2) una línea sin el tono del fondo al hacer scroll arriba; (3) que el administrador decida el tiempo mínimo y máximo de reserva.
 - **Punto 2 — causa, no parche:** lo reproduje midiendo en el navegador antes de tocar el CSS. El margen superior de la barra flotante colapsaba con el del `body` y lo bajaba 12 px, dejando arriba una franja con el color plano del `html`. Solución: el fondo pasa al `html` (lienzo completo) y `body` usa `flow-root`. Comprobé después `body.top = 0`.
