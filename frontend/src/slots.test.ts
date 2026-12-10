@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { clip, firstFreeSlot, hhmm, nextSlot, overlaps, selectionError, windowStart } from './slots';
+import {
+  clip,
+  describeUnavailable,
+  firstFreeSlot,
+  hhmm,
+  nextSlot,
+  overlaps,
+  selectionError,
+  unavailableEquipment,
+  windowStart,
+} from './slots';
 
 const h = (s: string) => {
   const [a, b] = s.split(':').map(Number);
@@ -86,6 +96,38 @@ describe('selectionError', () => {
     expect(selectionError(iv('07:00', '08:30'), from, to, [])).toMatch(/pasó|abre/);
     expect(selectionError(iv('19:30', '20:30'), from, to, [])).toMatch(/cierre/);
     expect(selectionError(iv('09:00', '14:15'), from, to, [])).toMatch(/máxima/);
+  });
+});
+
+describe('unavailableEquipment (sala completa)', () => {
+  const eq = [
+    { id: 1, name: 'PC-01', status: 'AVAILABLE' },
+    { id: 2, name: 'PC-02', status: 'AVAILABLE' },
+    { id: 3, name: 'PC-03', status: 'MAINTENANCE' },
+    { id: 4, name: 'PC-04', status: 'RETIRED' },
+  ];
+  const b = (id: number | null, s: string, e: string) => ({ equipmentId: id, ...iv(s, e) });
+
+  it('incluye los que están en mantenimiento y omite los dados de baja', () => {
+    const out = unavailableEquipment(eq, [], iv('10:00', '11:00'));
+    expect(out.map((u) => [u.name, u.reason])).toEqual([['PC-03', 'maintenance']]);
+  });
+
+  it('incluye los equipos reservados que se solapan con la selección, con su horario', () => {
+    const out = unavailableEquipment(eq, [b(2, '10:30', '11:30')], iv('10:00', '11:00'));
+    expect(out.map((u) => u.name)).toEqual(['PC-02', 'PC-03']);
+    expect(describeUnavailable(out[0])).toBe('PC-02 · reservado 10:30 – 11:30');
+    expect(describeUnavailable(out[1])).toBe('PC-03 · en mantenimiento');
+  });
+
+  it('un equipo reservado justo antes o después no cuenta (intervalos contiguos)', () => {
+    const out = unavailableEquipment(eq, [b(1, '09:00', '10:00'), b(2, '11:00', '12:00')], iv('10:00', '11:00'));
+    expect(out.map((u) => u.name)).toEqual(['PC-03']);
+  });
+
+  it('ignora las reservas de sala completa y las de otros equipos fuera de la lista', () => {
+    const out = unavailableEquipment(eq, [b(null, '10:00', '11:00'), b(99, '10:00', '11:00')], iv('10:00', '11:00'));
+    expect(out.map((u) => u.name)).toEqual(['PC-03']);
   });
 });
 
