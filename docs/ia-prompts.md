@@ -53,6 +53,11 @@ Formato por entrada: **Prompt** → **Qué generó** → **Qué corregí/acepté
 - **Decisión:** stack acotado a Express + Prisma + SQLite + React/Vite; SQLite no tiene exclusion constraint, así que el solapamiento se valida en transacción.
 
 <<<<<<< HEAD
+## 12. Diagrama de flujo (docs/diagrama)
+- **Qué hizo la IA:** a partir de la lógica ya implementada en `POST /api/reservations` propuso el orden de las validaciones (sesión, formato, fechas, sala/equipo, horario, solapamiento) con su código de error, y un boceto de referencia para guiar el dibujo.
+- **Qué hizo la persona:** dibujó el diagrama a mano ([docs/diagrama-flujo.png](diagrama-flujo.png)). El dibujo es suyo; la IA no lo generó.
+- **Nota:** el diagrama muestra el solapamiento de forma general. Las reglas finas (la sala completa solo choca con otra sala completa; un equipo, con la sala completa o con ese equipo) están en el README y en `docs/schema.md`.
+
 ## 11. Revisión funcional: barras por equipo y regla sala/equipo (feat/barras-por-equipo)
 - **Pedido:** una barra por equipo y por la sala completa; con la sala completa reservada no se puede apartar un equipo, pero si solo hay un equipo apartado la sala sí se puede reservar, avisando qué equipo no está disponible; mostrar también los equipos en mantenimiento.
 - **Lo que detecté antes de programar:** el pedido **contradice la regla que yo había implementado y documentado** (sala completa y equipo se bloqueaban mutuamente). No lo traté como un detalle de interfaz: cambié la regla en el backend (asimétrica: la sala completa solo choca con otra sala completa; un equipo choca con la sala completa o con ese equipo), reescribí el test que fijaba la regla vieja, añadí tests de edición (mover una reserva respeta la misma regla) y actualicé README y `schema.md`. Lo dejé explícito en el PR para que se pueda discutir.
