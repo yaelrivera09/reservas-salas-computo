@@ -238,6 +238,16 @@ h3 {
 .auth .card {
   max-width: 400px;
 }
+.auth-links {
+  display: grid;
+  gap: 0.35rem;
+  justify-items: center;
+  font-size: 0.9rem;
+}
+.pw-hint {
+  margin: 0;
+  font-size: 0.8rem;
+}
 /* El espaciado lo da el `gap` del contenedor: sin márgenes propios de los párrafos ni títulos */
 .card p,
 .card h1,
