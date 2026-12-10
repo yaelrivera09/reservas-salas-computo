@@ -2,7 +2,8 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { api, ApiError, type Equipment, type EquipmentStatus, type Hour, type Room } from '../api';
 import EquipmentMatrix, { STATUS_LABEL } from '../components/EquipmentMatrix';
 import { useNotify } from '../components/notify';
-import { Alert, Field, useLoad } from '../components/ui';
+import { Alert, Field, Modal, useLoad } from '../components/ui';
+import { formatMinutes } from '../slots';
 import { DAY_NAMES } from '../time';
 
 const ORDER = [1, 2, 3, 4, 5, 6, 0];
@@ -36,6 +37,7 @@ function hoursToBody(rows: HoursState): Hour[] {
 export default function AdminRooms() {
   const { data: rooms, error, loading, reload } = useLoad(() => api<Room[]>('/rooms'), []);
   const [openId, setOpenId] = useState<number | null>(null);
+  const [creating, setCreating] = useState(false);
   const notify = useNotify();
 
   /** Ejecuta una acción y la comunica con la alerta de éxito o de error. Devuelve si salió bien. */
@@ -118,18 +120,28 @@ export default function AdminRooms() {
 
   return (
     <>
-      <section className="card">
-        <h2>Nueva sala</h2>
-        <NewRoomForm run={run} />
-      </section>
+      <div className="row between">
+        <h2>Salas</h2>
+        {rooms && <span className="muted">{rooms.length} sala{rooms.length === 1 ? '' : 's'}</span>}
+      </div>
       {error && <Alert>{error}</Alert>}
       {loading && !rooms && <p className="muted">Cargando…</p>}
+      {rooms && rooms.length === 0 && (
+        <section className="card">
+          <p className="muted">Todavía no hay salas. Usa el botón «Crear sala» para registrar la primera.</p>
+        </section>
+      )}
       {rooms?.map((room) => (
         <section className="card" key={room.id}>
           <div className="row between">
-            <h3>
-              {room.name} {!room.active && <span className="badge bad">Inactiva</span>}
-            </h3>
+            <div>
+              <h3>
+                {room.name} {!room.active && <span className="badge bad">Inactiva</span>}
+              </h3>
+              <p className="muted room-meta">
+                {room.location ?? 'Sin ubicación'} · Capacidad {room.capacity} · Reservas de {formatMinutes(room.minMinutes)} a {formatMinutes(room.maxMinutes)}
+              </p>
+            </div>
             <button className="btn small" onClick={() => setOpenId(openId === room.id ? null : room.id)}>
               {openId === room.id ? 'Cerrar' : 'Administrar'}
             </button>
@@ -139,6 +151,27 @@ export default function AdminRooms() {
           )}
         </section>
       ))}
+
+      {/* Botón flotante abajo a la derecha: abre el formulario de alta */}
+      {!creating && (
+        <button className="fab" onClick={() => setCreating(true)} aria-label="Crear sala">
+          <span aria-hidden="true" className="fab-plus">
+            +
+          </span>
+          Crear sala
+        </button>
+      )}
+      {creating && (
+        <Modal title="Nueva sala" wide dismissOnBackdrop={false} onClose={() => setCreating(false)}>
+          <NewRoomForm
+            run={run}
+            onCancel={() => setCreating(false)}
+            onCreated={() => {
+              setCreating(false);
+            }}
+          />
+        </Modal>
+      )}
     </>
   );
 }
@@ -149,11 +182,13 @@ function RoomForm({
   submitLabel,
   extras,
   onSubmit,
+  onCancel,
 }: {
   room?: Room;
   submitLabel: string;
   extras?: ReactNode;
   onSubmit: (body: Record<string, unknown>) => Promise<boolean>;
+  onCancel?: () => void;
 }) {
   const [name, setName] = useState(room?.name ?? '');
   const [location, setLocation] = useState(room?.location ?? '');
@@ -161,6 +196,11 @@ function RoomForm({
   const [timezone, setTimezone] = useState(room?.timezone ?? 'America/Mexico_City');
   const [description, setDescription] = useState(room?.description ?? '');
   const [active, setActive] = useState(room?.active ?? true);
+  // Duración mínima y máxima de una reserva en esta sala (el servidor valida: múltiplos de 15, mínimo <= máximo)
+  const [minMinutes, setMinMinutes] = useState(String(room?.minMinutes ?? 15));
+  const [maxMinutes, setMaxMinutes] = useState(String(room?.maxMinutes ?? 240));
+  const minN = Number(minMinutes);
+  const maxN = Number(maxMinutes);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -171,6 +211,8 @@ function RoomForm({
       timezone,
       description: description || null,
       active,
+      minMinutes: minN,
+      maxMinutes: maxN,
     });
     // Solo se limpia el formulario de alta si la sala se creó; si falló, se conserva lo escrito.
     if (ok && !room) {
@@ -199,19 +241,41 @@ function RoomForm({
       <Field label="Descripción">
         <input value={description} onChange={(e) => setDescription(e.target.value)} />
       </Field>
+      <fieldset className="fieldset">
+        <legend>Duración de las reservas</legend>
+        <div className="form-row">
+          <Field label="Mínima (minutos)">
+            <input type="number" min={15} max={720} step={15} value={minMinutes} onChange={(e) => setMinMinutes(e.target.value)} required />
+          </Field>
+          <Field label="Máxima (minutos)">
+            <input type="number" min={15} max={720} step={15} value={maxMinutes} onChange={(e) => setMaxMinutes(e.target.value)} required />
+          </Field>
+        </div>
+        <p className="muted">
+          {minN > 0 && maxN > 0 && minN <= maxN
+            ? `Cada reserva en esta sala durará de ${formatMinutes(minN)} a ${formatMinutes(maxN)}.`
+            : 'La mínima no puede ser mayor que la máxima.'}{' '}
+          Múltiplos de 15 minutos, hasta 12 h. Solo aplica a reservas nuevas y a ediciones.
+        </p>
+      </fieldset>
       <label className="row">
         <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> Activa (visible para reservar)
       </label>
       {extras}
-      <div>
+      <div className="row">
         <button className="btn primary">{submitLabel}</button>
+        {onCancel && (
+          <button type="button" className="btn" onClick={onCancel}>
+            Cancelar
+          </button>
+        )}
       </div>
     </form>
   );
 }
 
 /** Alta de sala: datos, horario semanal y equipos en un solo paso. */
-function NewRoomForm({ run }: { run: Run }) {
+function NewRoomForm({ run, onCreated, onCancel }: { run: Run; onCreated: () => void; onCancel: () => void }) {
   const [hours, setHours] = useState<HoursState>(defaultHours());
   const [count, setCount] = useState('0');
   const [prefix, setPrefix] = useState('PC');
@@ -242,11 +306,8 @@ function NewRoomForm({ run }: { run: Run }) {
         La sala <strong>{String(base.name)}</strong> se creó con su horario y {n} equipo{n === 1 ? '' : 's'}.
       </p>,
     );
-    if (ok) {
-      setHours(defaultHours());
-      setCount('0');
-      setUnavailable(new Set());
-    }
+    // Si salió bien, el formulario se cierra; si falló, se conserva todo lo escrito.
+    if (ok) onCreated();
     return ok;
   }
 
@@ -254,6 +315,7 @@ function NewRoomForm({ run }: { run: Run }) {
     <RoomForm
       submitLabel="Crear sala"
       onSubmit={create}
+      onCancel={onCancel}
       extras={
         <>
           <fieldset className="fieldset">

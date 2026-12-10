@@ -70,7 +70,7 @@ En palabras, `POST /api/reservations` sigue este orden y se detiene en el primer
 
 1. **Autenticación:** token válido y usuario existente (`401` si no).
 2. **Forma de los datos:** fechas ISO con zona, ids enteros (`400`).
-3. **Reglas de fecha:** fin > inicio, no en el pasado, 15 min–4 h, hasta 90 días de anticipación (`422`).
+3. **Reglas de fecha:** fin > inicio, no en el pasado, hasta 90 días de anticipación (`422`). La duración mínima y máxima las define cada sala (se comprueban en el paso 4, cuando ya se conoce la sala).
 4. **Sala y equipo:** sala activa; equipo de esa sala y `AVAILABLE` (`404`/`422`).
 5. **Horario de operación** en la zona de la sala: día abierto, dentro de apertura–cierre, sin cruzar medianoche (`422`).
 6. **Solapamiento** con reservas activas, dentro de una transacción con exclusión mutua (`409`).
@@ -113,7 +113,7 @@ Autenticación con `Authorization: Bearer <token>` (JWT, 8 h). Todas las rutas, 
 
 Eliminar una cuenta es **lógico**: se cancelan sus reservas activas futuras (el horario queda libre), la cuenta se anonimiza («Cuenta eliminada», correo y contraseña inutilizados) y se conserva el registro de sus reservas pasadas para el historial de las salas. El correo queda libre para volver a registrarse y el token anterior deja de funcionar al instante. Nunca se elimina a la única persona administradora (`409`).
 | GET | `/api/rooms`, `/api/rooms/:id` | Autenticado (USER solo ve salas activas) |
-| POST | `/api/rooms` | `ADMIN`. Acepta `operatingHours` y `equipment` opcionales: sala, horario y equipos se crean juntos o no se crea nada |
+| POST | `/api/rooms` | `ADMIN`. Acepta `minMinutes`/`maxMinutes` (duración de las reservas) y `operatingHours` y `equipment` opcionales: sala, horario y equipos se crean juntos o no se crea nada |
 | PATCH / DELETE | `/api/rooms/:id` | `ADMIN`. DELETE: con reservas (incluido historial) responde `409` con `{ reservations, active }`; sin reservas borra la sala junto con sus equipos y horario |
 | PUT | `/api/rooms/:id/hours` | `ADMIN` (reemplaza el horario semanal; días omitidos = cerrado) |
 | GET | `/api/rooms/:id/availability?from&to` | Autenticado. Horarios ocupados sin datos personales, máx. 31 días |
@@ -138,7 +138,8 @@ curl -s localhost:3000/api/reservations -H "Authorization: Bearer $TOKEN" -H 'Co
 ## Reglas de las reservas y casos límite
 
 - Fechas ISO 8601 **con zona** (`2027-03-01T16:00:00Z`); se guardan en UTC.
-- Fin posterior al inicio, no en el pasado, de 15 min a 4 h, con hasta 90 días de anticipación.
+- Fin posterior al inicio, no en el pasado, con hasta 90 días de anticipación.
+- **Duración mínima y máxima por sala:** las define el administrador al crear o editar la sala (`minMinutes`/`maxMinutes`: múltiplos de 15 min, entre 15 min y 12 h, mínimo ≤ máximo; por defecto 15 min a 4 h). Aplican a reservas nuevas y a ediciones; cambiar los límites no invalida las reservas ya hechas. El error indica el límite de esa sala.
 - Sala activa; equipo de esa sala y `AVAILABLE`.
 - Dentro del horario de operación **en la zona de la sala**, el mismo día local. Se compara con segundos: terminar a las 20:00:30 con cierre a las 20:00 se rechaza.
 - **Solapamiento:** una reserva de **sala completa** choca solo con otra de sala completa; una de **equipo** choca con la sala completa o con ese mismo equipo. Es decir: con la sala reservada no se puede apartar ningún equipo, pero si un equipo ya estaba apartado la sala sí se puede reservar (ese equipo no estará disponible para quien la reserva). Las canceladas no cuentan. Se aplica igual al editar una reserva.
@@ -169,6 +170,7 @@ Pantalla *Reservar*:
 - Al reservar aparece un **resumen** de la reserva y la barra se actualiza al instante.
 - La sala y la fecha elegidas se recuerdan al cambiar de pestaña.
 - Las fechas se escriben y se muestran en **DD/MM/AAAA** con un campo propio (máscara que inserta las diagonales, valida fechas reales como 31/02 o años bisiestos, y un botón de calendario), porque el `<input type="date">` nativo cambia de formato según el navegador.
+- **Administrar salas** abre con la **lista de salas ya creadas** (con ubicación, capacidad y duración de reservas); el alta se hace con el botón flotante **«Crear sala»**, abajo a la derecha, que abre el formulario completo (datos, duración mínima y máxima de las reservas, horario semanal y equipos). Al crear la sala el formulario se cierra; si el servidor la rechaza, se conserva lo escrito.
 - **Un solo estilo de alertas para todo el sistema** (`components/notify.tsx`): confirmaciones, éxitos y errores del servidor se muestran como la ventana de «borrar sala» (icono, título, mensaje y botones). El título sale del código HTTP, los mismos del diagrama de flujo (401 No autenticado, 400 Datos no válidos, 409 conflicto, 422 no se puede completar…), y los errores de validación listan los campos. Los avisos en vivo mientras se ajusta el horario (p. ej. «se solapa») siguen siendo en línea para no interrumpir.
 - Al **borrar una sala** se pide confirmación; si tiene reservas la alerta explica cuántas tiene y ofrece **Desactivar sala**, y si se borra aparece una alerta de éxito con lo eliminado. Junto a «Borrar sala» hay también un botón **Desactivar/Activar sala**.
 - **Mi cuenta** (todos los roles): datos básicos y **Borrar mi cuenta**, que avisa cuántas reservas activas se cancelarán y pide la contraseña. El administrador además puede **eliminar la cuenta de otras personas** desde *Usuarios*, con confirmación y el mismo aviso.

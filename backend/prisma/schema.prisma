@@ -43,6 +43,9 @@ model Room {
   description    String?
   // Zona IANA en la que se interpretan los horarios de operación.
   timezone       String          @default("America/Mexico_City")
+  // Duración mínima y máxima de una reserva en esta sala, en minutos (múltiplos de 15).
+  minMinutes     Int             @default(15)
+  maxMinutes     Int             @default(240)
   active         Boolean         @default(true)
   createdAt      DateTime        @default(now())
   equipment      Equipment[]

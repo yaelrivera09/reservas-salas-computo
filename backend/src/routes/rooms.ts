@@ -58,16 +58,25 @@ const roomFields = {
   description: z.string().trim().max(500).nullish(),
   timezone: z.string().refine(isValidTimezone, 'Zona horaria IANA inválida'),
   active: z.boolean(),
+  // Duración de una reserva en esta sala: múltiplos de 15 min (el paso de los selectores de hora), hasta 12 h.
+  minMinutes: z.number().int().min(15, 'Mínimo 15 minutos').max(720, 'Máximo 12 horas').multipleOf(15, 'Debe ser múltiplo de 15 minutos'),
+  maxMinutes: z.number().int().min(15, 'Mínimo 15 minutos').max(720, 'Máximo 12 horas').multipleOf(15, 'Debe ser múltiplo de 15 minutos'),
 };
 
+const MIN_GT_MAX = 'La duración mínima no puede ser mayor que la máxima';
+
 // La sala puede crearse ya con su horario semanal y sus equipos, todo en una sola operación.
-const createSchema = z.object({
-  ...roomFields,
-  timezone: roomFields.timezone.default('America/Mexico_City'),
-  active: roomFields.active.default(true),
-  operatingHours: hoursSchema.optional(),
-  equipment: initialEquipmentSchema.optional(),
-});
+const createSchema = z
+  .object({
+    ...roomFields,
+    timezone: roomFields.timezone.default('America/Mexico_City'),
+    active: roomFields.active.default(true),
+    minMinutes: roomFields.minMinutes.default(15),
+    maxMinutes: roomFields.maxMinutes.default(240),
+    operatingHours: hoursSchema.optional(),
+    equipment: initialEquipmentSchema.optional(),
+  })
+  .refine((v) => v.minMinutes <= v.maxMinutes, { message: MIN_GT_MAX, path: ['minMinutes'] });
 const updateSchema = z.object(roomFields).partial();
 
 export const roomsRouter = Router();
@@ -125,9 +134,12 @@ roomsRouter.patch('/:id', requireRole('ADMIN'), async (req, res, next) => {
   try {
     const id = idParam.parse(req.params.id);
     const data = updateSchema.parse(req.body);
-    if (!(await prisma.room.findUnique({ where: { id } }))) {
-      throw new HttpError(404, 'Sala no encontrada');
-    }
+    const current = await prisma.room.findUnique({ where: { id } });
+    if (!current) throw new HttpError(404, 'Sala no encontrada');
+    // Con una actualización parcial, el mínimo y el máximo se comprueban contra los valores resultantes.
+    const min = data.minMinutes ?? current.minMinutes;
+    const max = data.maxMinutes ?? current.maxMinutes;
+    if (min > max) throw new HttpError(400, 'Datos inválidos', [{ campo: 'minMinutes', mensaje: MIN_GT_MAX }]);
     if (data.name) {
       const dup = await prisma.room.findUnique({ where: { name: data.name } });
       if (dup && dup.id !== id) throw new HttpError(409, 'Ya existe una sala con ese nombre');

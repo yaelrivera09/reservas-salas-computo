@@ -45,11 +45,17 @@ const TONE_ICON = { ok: '✓', error: '!', warn: '?', info: 'i' } as const;
 export function Modal({
   title,
   tone,
+  wide,
+  dismissOnBackdrop = true,
   children,
   onClose,
 }: {
   title: string;
   tone?: keyof typeof TONE_ICON;
+  /** Ventana ancha con desplazamiento, para formularios largos. */
+  wide?: boolean;
+  /** Si es false, pulsar fuera no la cierra (evita perder lo escrito en un formulario). */
+  dismissOnBackdrop?: boolean;
   children: ReactNode;
   onClose: () => void;
 }) {
@@ -60,9 +66,9 @@ export function Modal({
   }, [onClose]);
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop" onClick={dismissOnBackdrop ? onClose : undefined}>
       <div
-        className={tone ? `modal ${tone}` : 'modal'}
+        className={['modal', tone, wide ? 'wide' : ''].filter(Boolean).join(' ')}
         role={tone === 'error' ? 'alertdialog' : 'dialog'}
         aria-modal="true"
         aria-labelledby="modal-title"

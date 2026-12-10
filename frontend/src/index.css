@@ -186,8 +186,56 @@ td {
   padding: 1.2rem 1.4rem;
   width: 100%;
   max-width: 460px;
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
   display: grid;
   gap: 0.8rem;
+}
+.modal.wide {
+  max-width: 780px;
+}
+.modal-backdrop {
+  overflow-y: auto;
+}
+
+/* Botón flotante "Crear sala" (abajo a la derecha) */
+.fab {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.7rem 1.2rem 0.7rem 0.9rem;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  background: var(--primary);
+  color: var(--primary-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow:
+    0 10px 28px color-mix(in srgb, var(--primary) 38%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  transition: transform 0.12s;
+}
+.fab:hover {
+  transform: translateY(-2px);
+}
+.fab-plus {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--primary-text) 20%, transparent);
+  font-size: 1.2rem;
+  line-height: 1;
+}
+.room-meta {
+  margin: 0;
+  font-size: 0.85rem;
 }
 .modal-head {
   display: flex;

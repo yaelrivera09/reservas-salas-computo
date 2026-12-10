@@ -52,6 +52,17 @@ Formato por entrada: **Prompt** → **Qué generó** → **Qué corregí/acepté
 - **Generó:** propuesta de stack, flujo de ramas/PRs, reglas de negocio y edge cases.
 - **Decisión:** stack acotado a Express + Prisma + SQLite + React/Vite; SQLite no tiene exclusion constraint, así que el solapamiento se valida en transacción.
 
+## 17. Lista de salas, franja del fondo y duración por sala (feat/admin-salas-lista-y-duracion)
+- **Pedido:** (1) en administrar salas ver primero la lista y un botón abajo a la derecha para crear; (2) una línea sin el tono del fondo al hacer scroll arriba; (3) que el administrador decida el tiempo mínimo y máximo de reserva.
+- **Punto 2 — causa, no parche:** lo reproduje midiendo en el navegador antes de tocar el CSS. El margen superior de la barra flotante colapsaba con el del `body` y lo bajaba 12 px, dejando arriba una franja con el color plano del `html`. Solución: el fondo pasa al `html` (lienzo completo) y `body` usa `flow-root`. Comprobé después `body.top = 0`.
+- **Punto 3 — ambigüedad resuelta con una decisión:** "el administrador decide el mínimo y máximo" podía ser global o por sala. Elegí **por sala** (`Room.minMinutes/maxMinutes`, migración): es un superconjunto, porque una política global se consigue poniendo el mismo valor en todas, y al revés no. Lo dejo explícito en el PR por si se prefería global.
+  - Validación en el servidor: múltiplos de 15 (el paso de los selectores), 15 min a 12 h y mínimo ≤ máximo, **también en cambios parciales** (un PATCH que solo toca el mínimo se compara con el máximo guardado).
+  - La duración se comprueba en `validateTarget` y no en `validateTimes`, porque ahí ya está cargada la sala.
+  - Bajar el máximo **no invalida** reservas existentes, solo afecta a las nuevas y a las ediciones; hay un test.
+  - Quité el límite global de `config`; la interfaz propone la duración por defecto (1 h) ajustada a los límites de la sala.
+- **Punto 1:** el formulario va en una ventana ancha con desplazamiento; **no se cierra al pulsar fuera** (para no perder lo escrito) y, si el servidor rechaza la sala, conserva todo.
+- **Verificado en el navegador:** lista primero y botón flotante, creación de una sala con 30 min–1 h, el mensaje de duración en reservar y el rechazo de una selección de 2 h; después borré la sala de prueba. Tests: 9 de backend y 8 de frontend nuevos.
+
 ## 16. Rediseño: liquid glass, verde bosque + crema, día/noche (feat/tema-liquid-glass)
 - **Pedido:** diseño minimalista con *liquid glass*, verde bosque + crema, con elección de modo día o noche.
 - **Decisiones mías:**

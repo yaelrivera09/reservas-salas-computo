@@ -1,6 +1,7 @@
 import { api, type Equipment, type Room } from '../api';
 import EquipmentMatrix, { STATUS_LABEL } from '../components/EquipmentMatrix';
 import { useNotify } from '../components/notify';
+import { formatMinutes } from '../slots';
 import { Alert, useLoad } from '../components/ui';
 import { DAY_NAMES } from '../time';
 
@@ -54,6 +55,9 @@ function RoomCard({ room, onBook }: { room: Room; onBook: (roomId: number) => vo
       </div>
       <p className="muted">
         {room.location ?? 'Sin ubicación'} · Capacidad {room.capacity}
+      </p>
+      <p className="muted">
+        Cada reserva dura de {formatMinutes(room.minMinutes)} a {formatMinutes(room.maxMinutes)}.
       </p>
       {room.description && <p>{room.description}</p>}
       <details>
