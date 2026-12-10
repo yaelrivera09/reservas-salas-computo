@@ -39,6 +39,14 @@ Formato por entrada: **Prompt** → **Qué generó** → **Qué corregí/acepté
 - **Corrección durante el desarrollo:** el compilador rechazó las *parameter properties* (`erasableSyntaxOnly` de la plantilla de Vite); las cambié por campos normales.
 - **Verificación:** probé en el navegador el flujo real (login, reservar, solapamiento 409, error 422 al editar, edición válida, guardado de horario).
 
+## 8. Revisión funcional: alta de sala completa (feat/salas-creacion-completa)
+- **Pedido:** al crear una sala poder elegir ya el horario de operación y el número de equipos, con una cuadrícula visual (verde = disponible, clic = rojo) y el conteo de no disponibles.
+- **Decisiones mías:**
+  - Ampliar `POST /api/rooms` con `operatingHours` y `equipment` opcionales en una **escritura anidada**: si el horario o un equipo es inválido no queda una sala a medias (test que lo comprueba). Se mantiene compatible con crear solo la sala.
+  - Equipos iniciales solo `AVAILABLE` o `MAINTENANCE` (el rojo de la cuadrícula es mantenimiento) y máximo 200.
+  - El formulario ya no se limpia si el servidor rechaza la sala; antes se perdía lo escrito. Lo detecté al reescribir el formulario.
+- **Verificado en el navegador** creando una sala con 8 equipos (2 en rojo); luego comprobé por API que quedaron con el horario y los estados correctos y borré la sala de prueba.
+
 ## 1. Definición del enfoque
 - **Prompt:** revisar el PDF de la prueba y definir forma de trabajo y herramientas.
 - **Generó:** propuesta de stack, flujo de ramas/PRs, reglas de negocio y edge cases.

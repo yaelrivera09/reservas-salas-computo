@@ -15,6 +15,42 @@ function isValidTimezone(tz: string) {
   }
 }
 
+const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Formato HH:mm (00:00-23:59)');
+
+const hoursSchema = z
+  .array(
+    z.object({
+      dayOfWeek: z.number().int().min(0).max(6),
+      openTime: timeSchema,
+      closeTime: timeSchema,
+    }),
+  )
+  .max(7)
+  .superRefine((hours, ctx) => {
+    const seen = new Set<number>();
+    hours.forEach((h, i) => {
+      if (seen.has(h.dayOfWeek)) {
+        ctx.addIssue({ code: 'custom', path: [i, 'dayOfWeek'], message: 'Día repetido' });
+      }
+      seen.add(h.dayOfWeek);
+      // HH:mm compara bien como texto. Se exige apertura < cierre (sin horarios que crucen medianoche).
+      if (h.openTime >= h.closeTime) {
+        ctx.addIssue({ code: 'custom', path: [i, 'closeTime'], message: 'El cierre debe ser posterior a la apertura' });
+      }
+    });
+  });
+
+// Equipos iniciales de una sala nueva. RETIRED no tiene sentido al crear.
+const initialEquipmentSchema = z
+  .array(
+    z.object({
+      name: z.string().trim().min(2).max(100),
+      type: z.string().trim().min(2).max(50),
+      status: z.enum(['AVAILABLE', 'MAINTENANCE']).default('AVAILABLE'),
+    }),
+  )
+  .max(200);
+
 const roomFields = {
   name: z.string().trim().min(2).max(100),
   location: z.string().trim().max(200).nullish(),
@@ -24,10 +60,13 @@ const roomFields = {
   active: z.boolean(),
 };
 
+// La sala puede crearse ya con su horario semanal y sus equipos, todo en una sola operación.
 const createSchema = z.object({
   ...roomFields,
   timezone: roomFields.timezone.default('America/Mexico_City'),
   active: roomFields.active.default(true),
+  operatingHours: hoursSchema.optional(),
+  equipment: initialEquipmentSchema.optional(),
 });
 const updateSchema = z.object(roomFields).partial();
 
@@ -63,11 +102,20 @@ roomsRouter.get('/:id', async (req, res, next) => {
 
 roomsRouter.post('/', requireRole('ADMIN'), async (req, res, next) => {
   try {
-    const data = createSchema.parse(req.body);
+    const { operatingHours, equipment, ...data } = createSchema.parse(req.body);
     if (await prisma.room.findUnique({ where: { name: data.name } })) {
       throw new HttpError(409, 'Ya existe una sala con ese nombre');
     }
-    res.status(201).json(await prisma.room.create({ data, include }));
+    // Una sola escritura anidada: si algo falla no queda una sala a medias.
+    const room = await prisma.room.create({
+      data: {
+        ...data,
+        ...(operatingHours?.length ? { operatingHours: { create: operatingHours } } : {}),
+        ...(equipment?.length ? { equipment: { create: equipment } } : {}),
+      },
+      include: { ...include, equipment: { orderBy: { id: 'asc' as const } } },
+    });
+    res.status(201).json(room);
   } catch (e) {
     next(e);
   }
@@ -89,31 +137,6 @@ roomsRouter.patch('/:id', requireRole('ADMIN'), async (req, res, next) => {
     next(e);
   }
 });
-
-const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Formato HH:mm (00:00-23:59)');
-
-const hoursSchema = z
-  .array(
-    z.object({
-      dayOfWeek: z.number().int().min(0).max(6),
-      openTime: timeSchema,
-      closeTime: timeSchema,
-    }),
-  )
-  .max(7)
-  .superRefine((hours, ctx) => {
-    const seen = new Set<number>();
-    hours.forEach((h, i) => {
-      if (seen.has(h.dayOfWeek)) {
-        ctx.addIssue({ code: 'custom', path: [i, 'dayOfWeek'], message: 'Día repetido' });
-      }
-      seen.add(h.dayOfWeek);
-      // HH:mm compara bien como texto. Se exige apertura < cierre (sin horarios que crucen medianoche).
-      if (h.openTime >= h.closeTime) {
-        ctx.addIssue({ code: 'custom', path: [i, 'closeTime'], message: 'El cierre debe ser posterior a la apertura' });
-      }
-    });
-  });
 
 // Reemplaza el horario semanal completo. Los días omitidos quedan cerrados.
 roomsRouter.put('/:id/hours', requireRole('ADMIN'), async (req, res, next) => {

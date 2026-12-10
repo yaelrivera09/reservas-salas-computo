@@ -378,3 +378,42 @@ td {
     padding: 0.5rem;
   }
 }
+
+/* Alta de sala: bloques del formulario y cuadrícula de equipos */
+.fieldset {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.6rem 0.8rem 0.8rem;
+  display: grid;
+  gap: 0.6rem;
+}
+.fieldset legend {
+  padding: 0 0.4rem;
+  font-weight: 600;
+}
+.eq-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(46px, 1fr));
+  gap: 6px;
+}
+.eq {
+  aspect-ratio: 1;
+  border-radius: 8px;
+  border: 1px solid;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+  color: var(--text);
+}
+.eq.ok {
+  background: color-mix(in srgb, var(--ok) 28%, transparent);
+  border-color: var(--ok);
+}
+.eq.off {
+  background: color-mix(in srgb, var(--danger) 32%, transparent);
+  border-color: var(--danger);
+}
+.eq-caption {
+  margin: 0.5rem 0 0;
+  font-size: 0.85rem;
+}

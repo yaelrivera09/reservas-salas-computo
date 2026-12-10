@@ -1,34 +1,60 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { api, type Equipment, type EquipmentStatus, type Hour, type Room } from '../api';
 import { Alert, errorText, Field, useLoad } from '../components/ui';
 import { DAY_NAMES } from '../time';
 
 const ORDER = [1, 2, 3, 4, 5, 6, 0];
 type Msg = { kind: 'ok' | 'error'; text: string } | null;
+type Run = (fn: () => Promise<unknown>, ok: string) => Promise<boolean>;
+
+interface DayRow {
+  open: boolean;
+  from: string;
+  to: string;
+}
+type HoursState = Record<number, DayRow>;
+
+// Por defecto: lunes a viernes 08:00-20:00, fin de semana cerrado.
+function defaultHours(): HoursState {
+  return Object.fromEntries(ORDER.map((d) => [d, { open: d >= 1 && d <= 5, from: '08:00', to: '20:00' }]));
+}
+
+function hoursFromRoom(room: Room): HoursState {
+  return Object.fromEntries(
+    ORDER.map((d) => {
+      const h = room.operatingHours.find((x) => x.dayOfWeek === d);
+      return [d, { open: !!h, from: h?.openTime ?? '08:00', to: h?.closeTime ?? '20:00' }];
+    }),
+  );
+}
+
+function hoursToBody(rows: HoursState): Hour[] {
+  return ORDER.filter((d) => rows[d].open).map((d) => ({ dayOfWeek: d, openTime: rows[d].from, closeTime: rows[d].to }));
+}
 
 export default function AdminRooms() {
   const { data: rooms, error, loading, reload } = useLoad(() => api<Room[]>('/rooms'), []);
   const [msg, setMsg] = useState<Msg>(null);
   const [openId, setOpenId] = useState<number | null>(null);
 
-  const run = async (fn: () => Promise<unknown>, ok: string) => {
+  const run: Run = async (fn, ok) => {
+    let success = true;
     try {
       await fn();
       setMsg({ kind: 'ok', text: ok });
     } catch (e) {
+      success = false;
       setMsg({ kind: 'error', text: errorText(e) });
     }
     reload();
+    return success;
   };
 
   return (
     <>
       <section className="card">
         <h2>Nueva sala</h2>
-        <RoomForm
-          submitLabel="Crear sala"
-          onSubmit={(body) => run(() => api('/rooms', { method: 'POST', body }), 'Sala creada. Define su horario en el panel de la sala.')}
-        />
+        <NewRoomForm run={run} />
       </section>
       {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
       {error && <Alert>{error}</Alert>}
@@ -43,23 +69,24 @@ export default function AdminRooms() {
               {openId === room.id ? 'Cerrar' : 'Administrar'}
             </button>
           </div>
-          {openId === room.id && (
-            <RoomPanel room={room} run={run} onDeleted={() => setOpenId(null)} />
-          )}
+          {openId === room.id && <RoomPanel room={room} run={run} onDeleted={() => setOpenId(null)} />}
         </section>
       ))}
     </>
   );
 }
 
+/** Datos básicos de una sala. `extras` permite añadir secciones (horario, equipos) antes del botón. */
 function RoomForm({
   room,
   submitLabel,
+  extras,
   onSubmit,
 }: {
   room?: Room;
   submitLabel: string;
-  onSubmit: (body: Record<string, unknown>) => Promise<void> | void;
+  extras?: ReactNode;
+  onSubmit: (body: Record<string, unknown>) => Promise<boolean>;
 }) {
   const [name, setName] = useState(room?.name ?? '');
   const [location, setLocation] = useState(room?.location ?? '');
@@ -70,7 +97,7 @@ function RoomForm({
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    await onSubmit({
+    const ok = await onSubmit({
       name,
       location: location || null,
       capacity: Number(capacity),
@@ -78,7 +105,8 @@ function RoomForm({
       description: description || null,
       active,
     });
-    if (!room) {
+    // Solo se limpia el formulario de alta si la sala se creó; si falló, se conserva lo escrito.
+    if (ok && !room) {
       setName('');
       setLocation('');
       setDescription('');
@@ -94,7 +122,7 @@ function RoomForm({
         <Field label="Ubicación">
           <input value={location} onChange={(e) => setLocation(e.target.value)} />
         </Field>
-        <Field label="Capacidad">
+        <Field label="Capacidad (personas)">
           <input type="number" min={1} max={1000} value={capacity} onChange={(e) => setCapacity(e.target.value)} required />
         </Field>
         <Field label="Zona horaria (IANA)">
@@ -107,6 +135,7 @@ function RoomForm({
       <label className="row">
         <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} /> Activa (visible para reservar)
       </label>
+      {extras}
       <div>
         <button className="btn primary">{submitLabel}</button>
       </div>
@@ -114,15 +143,118 @@ function RoomForm({
   );
 }
 
-function RoomPanel({
-  room,
-  run,
-  onDeleted,
+/** Alta de sala: datos, horario semanal y equipos en un solo paso. */
+function NewRoomForm({ run }: { run: Run }) {
+  const [hours, setHours] = useState<HoursState>(defaultHours());
+  const [count, setCount] = useState('0');
+  const [prefix, setPrefix] = useState('PC');
+  const [type, setType] = useState('Computadora');
+  const [unavailable, setUnavailable] = useState<Set<number>>(new Set());
+
+  const n = Math.max(0, Math.min(100, Math.floor(Number(count) || 0)));
+  const noDays = ORDER.every((d) => !hours[d].open);
+
+  function toggle(i: number) {
+    const next = new Set(unavailable);
+    if (next.has(i)) next.delete(i);
+    else next.add(i);
+    setUnavailable(next);
+  }
+
+  async function create(base: Record<string, unknown>) {
+    const pad = String(n).length;
+    const equipment = Array.from({ length: n }, (_, i) => ({
+      name: `${prefix.trim() || 'Equipo'}-${String(i + 1).padStart(Math.max(2, pad), '0')}`,
+      type: type.trim() || 'Equipo',
+      status: unavailable.has(i) ? 'MAINTENANCE' : 'AVAILABLE',
+    }));
+    const ok = await run(
+      () => api('/rooms', { method: 'POST', body: { ...base, operatingHours: hoursToBody(hours), equipment } }),
+      'Sala creada con su horario y sus equipos.',
+    );
+    if (ok) {
+      setHours(defaultHours());
+      setCount('0');
+      setUnavailable(new Set());
+    }
+    return ok;
+  }
+
+  return (
+    <RoomForm
+      submitLabel="Crear sala"
+      onSubmit={create}
+      extras={
+        <>
+          <fieldset className="fieldset">
+            <legend>Horario de operación</legend>
+            <HoursFields rows={hours} onChange={setHours} />
+            {noDays && <Alert>Sin ningún día abierto la sala no se podrá reservar.</Alert>}
+          </fieldset>
+          <fieldset className="fieldset">
+            <legend>Equipos</legend>
+            <div className="form-row">
+              <Field label="Número de equipos">
+                <input type="number" min={0} max={100} value={count} onChange={(e) => setCount(e.target.value)} />
+              </Field>
+              <Field label="Prefijo del nombre">
+                <input value={prefix} onChange={(e) => setPrefix(e.target.value)} maxLength={20} />
+              </Field>
+              <Field label="Tipo">
+                <input value={type} onChange={(e) => setType(e.target.value)} maxLength={50} />
+              </Field>
+            </div>
+            <EquipmentGrid count={n} unavailable={unavailable} onToggle={toggle} prefix={prefix.trim() || 'Equipo'} />
+          </fieldset>
+        </>
+      }
+    />
+  );
+}
+
+/** Cuadrícula visual de equipos: verde = disponible; clic para marcarlo en rojo (no disponible). */
+function EquipmentGrid({
+  count,
+  unavailable,
+  onToggle,
+  prefix,
 }: {
-  room: Room;
-  run: (fn: () => Promise<unknown>, ok: string) => Promise<void>;
-  onDeleted: () => void;
+  count: number;
+  unavailable: Set<number>;
+  onToggle: (i: number) => void;
+  prefix: string;
 }) {
+  if (count === 0) return <p className="muted">Indica cuántos equipos tiene la sala para verlos aquí.</p>;
+  const bad = [...unavailable].filter((i) => i < count).length;
+  return (
+    <div>
+      <div className="eq-grid">
+        {Array.from({ length: count }, (_, i) => {
+          const off = unavailable.has(i);
+          const label = `${prefix}-${String(i + 1).padStart(Math.max(2, String(count).length), '0')}`;
+          return (
+            <button
+              key={i}
+              type="button"
+              className={off ? 'eq off' : 'eq ok'}
+              aria-pressed={off}
+              aria-label={`${label}: ${off ? 'no disponible' : 'disponible'}`}
+              title={`${label} · ${off ? 'No disponible' : 'Disponible'} (clic para cambiar)`}
+              onClick={() => onToggle(i)}
+            >
+              {i + 1}
+            </button>
+          );
+        })}
+      </div>
+      <p className="eq-caption muted">
+        {bad} no disponible{bad === 1 ? '' : 's'} de {count} · clic en un equipo para marcarlo
+      </p>
+    </div>
+  );
+}
+
+function RoomPanel({ room, run, onDeleted }: { room: Room; run: Run; onDeleted: () => void }) {
   return (
     <div className="page" style={{ margin: 0, padding: 0 }}>
       <div>
@@ -140,8 +272,7 @@ function RoomPanel({
           className="btn danger"
           onClick={async () => {
             if (!window.confirm(`¿Borrar la sala ${room.name}? Solo es posible si no tiene equipos ni reservas.`)) return;
-            await run(() => api(`/rooms/${room.id}`, { method: 'DELETE' }), 'Sala eliminada.');
-            onDeleted();
+            if (await run(() => api(`/rooms/${room.id}`, { method: 'DELETE' }), 'Sala eliminada.')) onDeleted();
           }}
         >
           Borrar sala
@@ -151,39 +282,17 @@ function RoomPanel({
   );
 }
 
-function HoursEditor({ room, run }: { room: Room; run: (fn: () => Promise<unknown>, ok: string) => Promise<void> }) {
-  const initial = Object.fromEntries(
-    ORDER.map((d) => {
-      const h = room.operatingHours.find((x) => x.dayOfWeek === d);
-      return [d, { open: !!h, from: h?.openTime ?? '08:00', to: h?.closeTime ?? '20:00' }];
-    }),
-  );
-  const [rows, setRows] = useState(initial);
-
-  function save(e: FormEvent) {
-    e.preventDefault();
-    const body: Hour[] = ORDER.filter((d) => rows[d].open).map((d) => ({
-      dayOfWeek: d,
-      openTime: rows[d].from,
-      closeTime: rows[d].to,
-    }));
-    run(() => api(`/rooms/${room.id}/hours`, { method: 'PUT', body }), 'Horario guardado.');
-  }
-
+function HoursFields({ rows, onChange }: { rows: HoursState; onChange: (r: HoursState) => void }) {
+  const set = (d: number, patch: Partial<DayRow>) => onChange({ ...rows, [d]: { ...rows[d], ...patch } });
   return (
-    <form onSubmit={save}>
-      <h3>Horario de operación</h3>
+    <>
       <table>
         <tbody>
           {ORDER.map((d) => (
             <tr key={d}>
               <td>
                 <label className="row">
-                  <input
-                    type="checkbox"
-                    checked={rows[d].open}
-                    onChange={(e) => setRows({ ...rows, [d]: { ...rows[d], open: e.target.checked } })}
-                  />
+                  <input type="checkbox" checked={rows[d].open} onChange={(e) => set(d, { open: e.target.checked })} />
                   {DAY_NAMES[d]}
                 </label>
               </td>
@@ -193,7 +302,7 @@ function HoursEditor({ room, run }: { room: Room; run: (fn: () => Promise<unknow
                   value={rows[d].from}
                   disabled={!rows[d].open}
                   aria-label={`Apertura ${DAY_NAMES[d]}`}
-                  onChange={(e) => setRows({ ...rows, [d]: { ...rows[d], from: e.target.value } })}
+                  onChange={(e) => set(d, { from: e.target.value })}
                 />
               </td>
               <td>
@@ -202,7 +311,7 @@ function HoursEditor({ room, run }: { room: Room; run: (fn: () => Promise<unknow
                   value={rows[d].to}
                   disabled={!rows[d].open}
                   aria-label={`Cierre ${DAY_NAMES[d]}`}
-                  onChange={(e) => setRows({ ...rows, [d]: { ...rows[d], to: e.target.value } })}
+                  onChange={(e) => set(d, { to: e.target.value })}
                 />
               </td>
             </tr>
@@ -210,6 +319,22 @@ function HoursEditor({ room, run }: { room: Room; run: (fn: () => Promise<unknow
         </tbody>
       </table>
       <p className="muted">Los días sin marcar quedan cerrados. El cierre debe ser posterior a la apertura.</p>
+    </>
+  );
+}
+
+function HoursEditor({ room, run }: { room: Room; run: Run }) {
+  const [rows, setRows] = useState<HoursState>(hoursFromRoom(room));
+
+  function save(e: FormEvent) {
+    e.preventDefault();
+    run(() => api(`/rooms/${room.id}/hours`, { method: 'PUT', body: hoursToBody(rows) }), 'Horario guardado.');
+  }
+
+  return (
+    <form onSubmit={save}>
+      <h3>Horario de operación</h3>
+      <HoursFields rows={rows} onChange={setRows} />
       <button className="btn primary">Guardar horario</button>
     </form>
   );
@@ -221,15 +346,16 @@ const STATUS_LABEL: Record<EquipmentStatus, string> = {
   RETIRED: 'Baja',
 };
 
-function EquipmentManager({ room, run }: { room: Room; run: (fn: () => Promise<unknown>, ok: string) => Promise<void> }) {
+function EquipmentManager({ room, run }: { room: Room; run: Run }) {
   const { data: items, reload } = useLoad(() => api<Equipment[]>(`/rooms/${room.id}/equipment`), [room.id]);
   const [name, setName] = useState('');
   const [type, setType] = useState('Computadora');
   const [serial, setSerial] = useState('');
 
   const act = async (fn: () => Promise<unknown>, ok: string) => {
-    await run(fn, ok);
+    const success = await run(fn, ok);
     reload();
+    return success;
   };
 
   return (
@@ -239,12 +365,14 @@ function EquipmentManager({ room, run }: { room: Room; run: (fn: () => Promise<u
         className="form-row"
         onSubmit={async (e) => {
           e.preventDefault();
-          await act(
+          const ok = await act(
             () => api(`/rooms/${room.id}/equipment`, { method: 'POST', body: { name, type, serialNumber: serial || null } }),
             'Equipo agregado.',
           );
-          setName('');
-          setSerial('');
+          if (ok) {
+            setName('');
+            setSerial('');
+          }
         }}
       >
         <Field label="Nombre">
