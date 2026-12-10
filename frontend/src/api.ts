@@ -28,6 +28,8 @@ export interface Room {
   description: string | null;
   timezone: string;
   active: boolean;
+  minMinutes: number;
+  maxMinutes: number;
   operatingHours: Hour[];
   equipment?: Equipment[];
 }

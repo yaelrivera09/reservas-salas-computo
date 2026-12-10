@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   clip,
+  defaultLength,
   describeUnavailable,
   firstFreeSlot,
+  formatMinutes,
   hhmm,
   nextSlot,
   overlaps,
@@ -96,6 +98,39 @@ describe('selectionError', () => {
     expect(selectionError(iv('07:00', '08:30'), from, to, [])).toMatch(/pasó|abre/);
     expect(selectionError(iv('19:30', '20:30'), from, to, [])).toMatch(/cierre/);
     expect(selectionError(iv('09:00', '14:15'), from, to, [])).toMatch(/máxima/);
+  });
+});
+
+describe('límites de duración por sala', () => {
+  const from = h('08:00');
+  const to = h('20:00');
+
+  it('formatMinutes y defaultLength', () => {
+    expect(formatMinutes(15)).toBe('15 min');
+    expect(formatMinutes(90)).toBe('1 h 30 min');
+    expect(formatMinutes(120)).toBe('2 h');
+    expect(defaultLength({ min: 15, max: 240 })).toBe(60);
+    expect(defaultLength({ min: 90, max: 240 })).toBe(90); // no baja del mínimo
+    expect(defaultLength({ min: 15, max: 30 })).toBe(30); // no pasa del máximo
+  });
+
+  it('selectionError usa los límites de la sala y los dice en el mensaje', () => {
+    const lim = { min: 30, max: 120 };
+    expect(selectionError(iv('10:00', '10:15'), from, to, [], lim)).toMatch(/mínima.*30 min/);
+    expect(selectionError(iv('10:00', '12:30'), from, to, [], lim)).toMatch(/máxima.*2 h/);
+    expect(selectionError(iv('10:00', '10:30'), from, to, [], lim)).toBeNull();
+    expect(selectionError(iv('10:00', '12:00'), from, to, [], lim)).toBeNull();
+  });
+
+  it('sin límites explícitos se usan los de por defecto (15 min a 4 h)', () => {
+    expect(selectionError(iv('10:00', '10:15'), from, to, [])).toBeNull();
+    expect(selectionError(iv('09:00', '13:15'), from, to, [])).toMatch(/máxima.*4 h/);
+  });
+
+  it('firstFreeSlot respeta un mínimo mayor: ignora huecos más cortos', () => {
+    const busy = [iv('08:00', '09:00'), iv('09:30', '10:00')];
+    expect(firstFreeSlot(from, to, busy, 60, 15)).toEqual(iv('09:00', '09:30'));
+    expect(firstFreeSlot(from, to, busy, 60, 45)).toEqual(iv('10:00', '11:00'));
   });
 });
 

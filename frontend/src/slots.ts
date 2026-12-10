@@ -8,9 +8,24 @@ export interface Interval {
 }
 
 export const STEP = 15;
-// Espejo de backend/src/config.ts (duración mínima y máxima de una reserva).
-export const MIN_MINUTES = 15;
-export const MAX_MINUTES = 240;
+/** Duración mínima y máxima de una reserva, en minutos. Cada sala define la suya (Room.minMinutes/maxMinutes). */
+export interface Limits {
+  min: number;
+  max: number;
+}
+export const DEFAULT_LIMITS: Limits = { min: 15, max: 240 };
+
+/** 90 -> "1 h 30 min", 45 -> "45 min", 120 -> "2 h" */
+export function formatMinutes(total: number): string {
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  return [h ? `${h} h` : '', m ? `${m} min` : ''].filter(Boolean).join(' ');
+}
+
+/** Duración que se propone por defecto: 1 h, ajustada a los límites de la sala. */
+export function defaultLength(limits: Limits): number {
+  return Math.min(Math.max(60, limits.min), limits.max);
+}
 
 export function hhmm(min: number): string {
   return `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
@@ -45,7 +60,7 @@ export function clip<T extends Interval>(blocks: T[], from: number, to: number):
  * Primer hueco libre más cercano a `from` (la apertura, o la hora actual si es hoy).
  * Dura `len` minutos, o menos si el hueco es más corto (mínimo `min`). Null si no queda ninguno.
  */
-export function firstFreeSlot(from: number, to: number, busy: Interval[], len = 60, min = MIN_MINUTES): Interval | null {
+export function firstFreeSlot(from: number, to: number, busy: Interval[], len = 60, min = DEFAULT_LIMITS.min): Interval | null {
   const sorted = [...busy].sort((a, b) => a.start - b.start);
   let cursor = ceilStep(from);
   const fit = (gapEnd: number): Interval | null => {
@@ -102,13 +117,13 @@ export function describeUnavailable(u: Unavailable): string {
 }
 
 /** Motivo por el que la selección no es válida, o null si lo es. */
-export function selectionError(sel: Interval, from: number, to: number, busy: Interval[]): string | null {
+export function selectionError(sel: Interval, from: number, to: number, busy: Interval[], limits: Limits = DEFAULT_LIMITS): string | null {
   if (sel.end <= sel.start) return 'El fin debe ser posterior al inicio.';
   if (sel.start < from) return 'Esa hora ya pasó o la sala aún no abre.';
   if (sel.end > to) return 'Termina después del cierre de la sala.';
   const minutes = sel.end - sel.start;
-  if (minutes < MIN_MINUTES) return `La duración mínima es de ${MIN_MINUTES} minutos.`;
-  if (minutes > MAX_MINUTES) return `La duración máxima es de ${MAX_MINUTES / 60} horas.`;
+  if (minutes < limits.min) return `La duración mínima en esta sala es de ${formatMinutes(limits.min)}.`;
+  if (minutes > limits.max) return `La duración máxima en esta sala es de ${formatMinutes(limits.max)}.`;
   const clash = busy.find((b) => overlaps(sel, b));
   if (clash) return `Se solapa con una reserva existente (${hhmm(clash.start)} – ${hhmm(clash.end)}).`;
   return null;

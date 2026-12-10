@@ -7,8 +7,9 @@ import {
   clip,
   describeUnavailable,
   firstFreeSlot,
+  defaultLength,
+  formatMinutes,
   hhmm,
-  MIN_MINUTES,
   overlaps,
   selectionError,
   unavailableEquipment,
@@ -42,7 +43,7 @@ function firstBookableDate(room: Room, now: Date): string {
     const date = addDays(today, i);
     const h = room.operatingHours.find((x) => x.dayOfWeek === weekdayOf(date));
     if (!h) continue;
-    if (windowStart(toMinutes(h.openTime), i === 0, nowMin) + MIN_MINUTES <= toMinutes(h.closeTime)) return date;
+    if (windowStart(toMinutes(h.openTime), i === 0, nowMin) + room.minMinutes <= toMinutes(h.closeTime)) return date;
   }
   return today;
 }
@@ -138,7 +139,9 @@ function BookForm({
   const isToday = date === today;
   const nowMin = minutesOf(now.toISOString(), tz);
   const from = open != null ? windowStart(open, isToday, nowMin) : null;
-  const windowOpen = from != null && close != null && from + MIN_MINUTES <= close;
+  // Duración permitida en esta sala (la define el administrador).
+  const limits = useMemo(() => ({ min: room.minMinutes, max: room.maxMinutes }), [room.minMinutes, room.maxMinutes]);
+  const windowOpen = from != null && close != null && from + limits.min <= close;
 
   const eqName = (id: number | null) => (id == null ? 'Sala completa' : (equipment?.find((e) => e.id === id)?.name ?? 'Equipo'));
   const range = (b: Interval) => `${hhmm(b.start)} – ${hhmm(b.end)}`;
@@ -159,7 +162,10 @@ function BookForm({
     [intervals, equipmentId],
   );
 
-  const freeSlot = useMemo(() => (windowOpen ? firstFreeSlot(from!, close!, blocking) : null), [windowOpen, from, close, blocking]);
+  const freeSlot = useMemo(
+    () => (windowOpen ? firstFreeSlot(from!, close!, blocking, defaultLength(limits), limits.min) : null),
+    [windowOpen, from, close, blocking, limits],
+  );
 
   useEffect(() => {
     if (touched || !availability || !windowOpen) return;
@@ -168,7 +174,7 @@ function BookForm({
   }, [touched, availability, windowOpen, freeSlot]);
 
   const sel = start && end ? { start: toMinutes(start), end: toMinutes(end) } : null;
-  const rawErr = sel && windowOpen ? selectionError(sel, from!, close!, blocking) : null;
+  const rawErr = sel && windowOpen ? selectionError(sel, from!, close!, blocking, limits) : null;
   // Mensaje más claro cuando se intenta apartar un equipo con la sala completa reservada.
   const roomClash = sel && equipmentId ? blocking.find((b) => b.equipmentId == null && overlaps(sel, b)) : undefined;
   const selErr =
@@ -199,7 +205,7 @@ function BookForm({
     setTouched(true);
     setStart(v);
     if (v && (!end || toMinutes(end) <= toMinutes(v))) {
-      const e = toMinutes(v) + 60;
+      const e = toMinutes(v) + defaultLength(limits);
       setEnd(hhmm(close != null ? Math.min(e, close) : e));
     }
   }
@@ -400,7 +406,7 @@ function BookForm({
           </Alert>
         )}
         {selErr && freeSlot && <Alert>{selErr}</Alert>}
-        <p className="muted">Las horas son en la zona horaria de la sala ({tz}). Duración de 15 min a 4 h.</p>
+        <p className="muted">Las horas son en la zona horaria de la sala ({tz}). Cada reserva en esta sala dura de {formatMinutes(limits.min)} a {formatMinutes(limits.max)}.</p>
         <div>
           <button className="btn primary" disabled={!canSubmit}>
             {submitting ? 'Reservando…' : 'Reservar'}
