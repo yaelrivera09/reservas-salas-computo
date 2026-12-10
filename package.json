@@ -2,12 +2,15 @@
   "name": "reservas-salas-computo",
   "private": true,
   "type": "module",
-  "workspaces": ["backend", "frontend"],
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
   "scripts": {
     "dev:api": "npm run dev -w backend",
     "dev:web": "npm run dev -w frontend",
     "build": "npm run build -w backend && npm run build -w frontend",
-    "test": "npm run test -w backend",
+    "test": "npm run test -w backend && npm run test -w frontend",
     "lint": "eslint backend/src backend/test frontend/src",
     "format": "prettier --write ."
   },

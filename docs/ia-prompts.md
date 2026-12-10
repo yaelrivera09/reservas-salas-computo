@@ -51,3 +51,10 @@ Formato por entrada: **Prompt** → **Qué generó** → **Qué corregí/acepté
 - **Prompt:** revisar el PDF de la prueba y definir forma de trabajo y herramientas.
 - **Generó:** propuesta de stack, flujo de ramas/PRs, reglas de negocio y edge cases.
 - **Decisión:** stack acotado a Express + Prisma + SQLite + React/Vite; SQLite no tiene exclusion constraint, así que el solapamiento se valida en transacción.
+
+## 9. Revisión funcional: reservar (feat/ui-reservar-mejoras)
+- **Pedido:** 6 cambios sobre la pantalla de reservar y el inicio de sesión (alerta con resumen, barra desde la hora actual, tooltips, sin solapar selección y ocupado, hueco más cercano por defecto, empezar en Salas).
+- **Reproducir antes de arreglar:** el "negro al iniciar sesión" lo reproduje primero: al cambiar de usuario quedaba activa la vista del anterior (p. ej. una de admin) que el nuevo usuario no puede ver. Se arregló reiniciando el estado de navegación por usuario y validando la vista según el rol.
+- **Hallazgo propio (punto 6):** al editar una reserva, la API y la BD estaban bien; reproduje el flujo y el bloque sí aparecía al mirar la sala y fecha correctas. La causa real era de UI: *Reservar* volvía siempre a la primera sala y a mañana, y la selección morada tapaba el bloque ocupado. Se arregló recordando sala y fecha, y con dos pistas separadas.
+- **Decisiones mías:** la propuesta es siempre el hueco libre más cercano (no el primero de ≥1 h); con un equipo elegido solo bloquean las reservas de la sala completa y de ese equipo; la lógica de horarios es pura y con tests (15 casos) porque es donde un error se nota más; la UI avisa pero el servidor sigue decidiendo.
+- **Fallos y correcciones en el camino:** el tooltip se cortaba en pantallas angostas y las etiquetas de la escala se pegaban; los corregí tras verlo en el navegador. Un reformateo de `package.json` dejó el `package-lock.json` con otra sangría y un diff de 15 000 líneas; lo regeneré.

@@ -32,7 +32,25 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
   }, [run]);
 
   useEffect(reload, [reload]);
-  return { data, error, loading, reload };
+  return { data, error, loading, reload, setData };
+}
+
+/** Diálogo modal accesible: se cierra con Escape o con el botón; el foco inicia en el botón principal. */
+export function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" onClick={(e) => e.stopPropagation()}>
+        <h2 id="modal-title">{title}</h2>
+        {children}
+      </div>
+    </div>
+  );
 }
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
