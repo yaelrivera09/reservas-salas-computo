@@ -147,11 +147,14 @@ describe('actualizar y borrar salas', () => {
     expect(res.body.details).toEqual({ reservations: 1, active: 0 });
   });
 
-  it('desactivar es la salida para una sala con reservas', async () => {
+  // Una sala con historial no se borra: la salida es desactivarla, siempre que ya no tenga reservas FUTURAS
+  // (con reservas futuras activas, desactivar responde 409; ver rooms.rules.test.ts).
+  it('desactivar es la salida para una sala con historial de reservas', async () => {
     const room = await prisma.room.create({ data: { name: 'Se desactiva', capacity: 5 } });
     await prisma.reservation.create({
-      data: { userId: user.user.id, roomId: room.id, startAt: new Date(Date.now() + 86400_000), endAt: new Date(Date.now() + 90000_000) },
+      data: { userId: user.user.id, roomId: room.id, startAt: new Date(Date.now() - 2 * 86400_000), endAt: new Date(Date.now() - 86400_000) },
     });
+    expect((await request(app).delete(`/api/rooms/${room.id}`).set(admin.auth)).status).toBe(409);
     const res = await request(app).patch(`/api/rooms/${room.id}`).set(admin.auth).send({ active: false });
     expect(res.status).toBe(200);
     expect(res.body.active).toBe(false);

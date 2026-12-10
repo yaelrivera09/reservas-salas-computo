@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { prisma } from '../db.js';
 import { HttpError } from '../errors.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import { withLock } from '../services/reservations.js';
+import { assertCanDeactivate, assertHoursKeepReservations } from '../services/roomRules.js';
 
 export const idParam = z.coerce.number().int().positive();
 
@@ -144,7 +146,19 @@ roomsRouter.patch('/:id', requireRole('ADMIN'), async (req, res, next) => {
       const dup = await prisma.room.findUnique({ where: { name: data.name } });
       if (dup && dup.id !== id) throw new HttpError(409, 'Ya existe una sala con ese nombre');
     }
-    res.json(await prisma.room.update({ where: { id }, data, include }));
+    const update = () => prisma.room.update({ where: { id }, data, include });
+    if (data.active === false && current.active) {
+      // Desactivar: no puede haber reservas futuras. La comprobación y el cambio van bajo el mismo candado
+      // que las reservas, para que ninguna se cuele entre las dos.
+      res.json(
+        await withLock(async () => {
+          await assertCanDeactivate(current);
+          return update();
+        }),
+      );
+    } else {
+      res.json(await update());
+    }
   } catch (e) {
     next(e);
   }
@@ -155,13 +169,16 @@ roomsRouter.put('/:id/hours', requireRole('ADMIN'), async (req, res, next) => {
   try {
     const id = idParam.parse(req.params.id);
     const hours = hoursSchema.parse(req.body);
-    if (!(await prisma.room.findUnique({ where: { id } }))) {
-      throw new HttpError(404, 'Sala no encontrada');
-    }
-    await prisma.$transaction([
-      prisma.operatingHour.deleteMany({ where: { roomId: id } }),
-      prisma.operatingHour.createMany({ data: hours.map((h) => ({ ...h, roomId: id })) }),
-    ]);
+    const room = await prisma.room.findUnique({ where: { id } });
+    if (!room) throw new HttpError(404, 'Sala no encontrada');
+    // El nuevo horario no puede dejar fuera reservas futuras. Se comprueba y se escribe bajo el candado de reservas.
+    await withLock(async () => {
+      await assertHoursKeepReservations(room, hours);
+      await prisma.$transaction([
+        prisma.operatingHour.deleteMany({ where: { roomId: id } }),
+        prisma.operatingHour.createMany({ data: hours.map((h) => ({ ...h, roomId: id })) }),
+      ]);
+    });
     res.json(await prisma.operatingHour.findMany({ where: { roomId: id }, orderBy: { dayOfWeek: 'asc' } }));
   } catch (e) {
     next(e);

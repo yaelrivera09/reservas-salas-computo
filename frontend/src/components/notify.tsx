@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { ApiError } from '../api';
+import { describeReservation, parseBlocking } from '../blocking';
 import { Modal } from './ui';
 
 type Tone = 'ok' | 'error' | 'warn' | 'info';
@@ -78,9 +79,28 @@ export function errorTitle(e: unknown): string {
 function errorBody(e: unknown): ReactNode {
   if (!(e instanceof ApiError)) return <p>{e instanceof Error ? e.message : 'Error inesperado.'}</p>;
   const fields = Array.isArray(e.details) ? (e.details as { campo?: string; mensaje?: string }[]) : [];
+  // 409 de sala: lista las reservas que impiden desactivarla o cambiar su horario.
+  const blocking = parseBlocking(e.details);
   return (
     <>
       <p>{e.message}</p>
+      {blocking && blocking.reservations.length > 0 && (
+        <>
+          <ul>
+            {blocking.reservations.map((r) => (
+              <li key={r.id}>
+                {describeReservation(r, blocking.timezone)}
+                {r.reason ? <span className="muted"> — {r.reason}</span> : null}
+              </li>
+            ))}
+          </ul>
+          {blocking.count > blocking.reservations.length && (
+            <p className="muted">
+              y {blocking.count - blocking.reservations.length} más. Búscalas en «Todas las reservas» (filtra por esta sala).
+            </p>
+          )}
+        </>
+      )}
       {fields.length > 0 && (
         <ul>
           {fields.map((f, i) => (
