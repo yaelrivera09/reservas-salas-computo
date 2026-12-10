@@ -52,6 +52,19 @@ Formato por entrada: **Prompt** → **Qué generó** → **Qué corregí/acepté
 - **Generó:** propuesta de stack, flujo de ramas/PRs, reglas de negocio y edge cases.
 - **Decisión:** stack acotado a Express + Prisma + SQLite + React/Vite; SQLite no tiene exclusion constraint, así que el solapamiento se valida en transacción.
 
+## 18. Cambiar y recuperar la contraseña (feat/contrasena)
+- **Pedido:** poder modificar la contraseña y un método de recuperación si se olvida; dejar intactos los datos de prueba.
+- **Decisiones de seguridad (las propuse yo y las revisé contra el código):**
+  - **Sin enumeración de cuentas:** `POST /auth/forgot` responde igual exista o no el correo, y también calla si el envío falla (el error solo va al log del servidor).
+  - **Token de 256 bits, solo se guarda su hash**, un solo uso, vence en 30 min y uno nuevo anula el anterior.
+  - **Sesiones:** un JWT no se puede revocar uno por uno, así que `User.passwordChangedAt` invalida los emitidos antes (comparado en segundos con el `iat`). Cambiar la contraseña devuelve un token nuevo para que la sesión actual no se pierda.
+  - **Contraseña actual mal escrita → 403, no 401:** un 401 haría que la interfaz cierre la sesión por un simple error de tecleo.
+  - **Sin SMTP en desarrollo el correo se imprime en la consola de la API**, y el administrador puede generar el enlace a mano para quien no tenga acceso a su correo.
+- **Corrección real (la detectó un test):** mi primera versión borraba los enlaces pendientes al pedir uno nuevo. Eso dejaba el conteo de solicitudes por hora siempre en 1, así que **el límite de 3 por hora nunca se alcanzaba** y el test enviaba 5 correos. Ahora los enlaces reemplazados se marcan como usados en lugar de borrarse y siguen contando.
+- **Otra corrección:** `config.ts` había cambiado en disco desde que lo leí y mi escritura se rechazó; lo volví a leer antes de reaplicarlo en lugar de forzarlo.
+- **Verificado en el navegador, con cuentas desechables:** pedir enlace, restablecer con el enlace pegado, el mismo enlace rechazado la segunda vez (400), contraseña vieja rechazada y nueva aceptada, cambio desde *Mi cuenta* con la actual mal escrita (aviso y sesión intacta) y bien escrita, y el enlace generado por el administrador. Las cuentas desechables se eliminaron al terminar; los datos de prueba existentes no se tocaron.
+- **Tests:** 22 nuevos de backend (160 en total): cambio, olvido, restablecimiento, administrador y limitador.
+
 ## 17. Lista de salas, franja del fondo y duración por sala (feat/admin-salas-lista-y-duracion)
 - **Pedido:** (1) en administrar salas ver primero la lista y un botón abajo a la derecha para crear; (2) una línea sin el tono del fondo al hacer scroll arriba; (3) que el administrador decida el tiempo mínimo y máximo de reserva.
 - **Punto 2 — causa, no parche:** lo reproduje midiendo en el navegador antes de tocar el CSS. El margen superior de la barra flotante colapsaba con el del `body` y lo bajaba 12 px, dejando arriba una franja con el color plano del `html`. Solución: el fondo pasa al `html` (lienzo completo) y `body` usa `flow-root`. Comprobé después `body.top = 0`.

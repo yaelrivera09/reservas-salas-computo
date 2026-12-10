@@ -99,19 +99,22 @@ Cinco tablas (`User`, `Room`, `Equipment`, `OperatingHour`, `Reservation`) con d
 
 ## API
 
-Autenticación con `Authorization: Bearer <token>` (JWT, 8 h). Todas las rutas, salvo `register` y `login`, la requieren.
+Autenticación con `Authorization: Bearer <token>` (JWT, 8 h). Todas las rutas, salvo `register`, `login`, `forgot` y `reset`, la requieren.
 
 | Método | Ruta | Acceso |
 | --- | --- | --- |
 | POST | `/api/auth/register` | Público (crea rol `USER`) |
 | POST | `/api/auth/login` | Público |
+| POST | `/api/auth/forgot` | Público. Body `{ "email" }`. Responde siempre `200` con el mismo mensaje, exista o no la cuenta |
+| POST | `/api/auth/reset` | Público. Body `{ "token", "password" }`. `400` si el enlace no es válido, ya se usó o venció |
 | GET | `/api/users/me` | Autenticado |
+| POST | `/api/users/me/password` | Autenticado. Body `{ "currentPassword", "newPassword" }`; `403` si la actual no coincide. Devuelve un token nuevo |
+| POST | `/api/users/:id/reset-password` | `ADMIN`. Genera un enlace de restablecimiento para otra cuenta (no la propia: `400`) |
 | GET | `/api/users` | `ADMIN` |
 | PATCH | `/api/users/:id/role` | `ADMIN` (no puede quitarse su propio rol) |
 | DELETE | `/api/users/me` | Autenticado (cualquier rol). Body `{ "password" }` como confirmación; `403` si no coincide. Elimina mi cuenta |
 | DELETE | `/api/users/:id` | `ADMIN`. Elimina la cuenta de otra persona (no la propia: `400`) |
 
-Eliminar una cuenta es **lógico**: se cancelan sus reservas activas futuras (el horario queda libre), la cuenta se anonimiza («Cuenta eliminada», correo y contraseña inutilizados) y se conserva el registro de sus reservas pasadas para el historial de las salas. El correo queda libre para volver a registrarse y el token anterior deja de funcionar al instante. Nunca se elimina a la única persona administradora (`409`).
 | GET | `/api/rooms`, `/api/rooms/:id` | Autenticado (USER solo ve salas activas) |
 | POST | `/api/rooms` | `ADMIN`. Acepta `minMinutes`/`maxMinutes` (duración de las reservas) y `operatingHours` y `equipment` opcionales: sala, horario y equipos se crean juntos o no se crea nada |
 | PATCH / DELETE | `/api/rooms/:id` | `ADMIN`. DELETE: con reservas (incluido historial) responde `409` con `{ reservations, active }`; sin reservas borra la sala junto con sus equipos y horario |
@@ -124,6 +127,17 @@ Eliminar una cuenta es **lógico**: se cancelan sus reservas activas futuras (el
 | GET | `/api/reservations`, `/api/reservations/:id` | USER: solo las suyas. ADMIN: todas. Filtros: `roomId`, `equipmentId` (un id, o `room` = solo sala completa), `status`, `from`, `to` (`userId` solo ADMIN). Orden `sort`: `upcoming` (por defecto: las próximas a ocuparse primero, luego las pasadas), `created_desc` o `created_asc` (por fecha en que se hizo la reserva) |
 | PATCH | `/api/reservations/:id` | Dueño o ADMIN. Cambia horario y/o notas |
 | POST | `/api/reservations/:id/cancel` | Dueño o ADMIN. Cancelación lógica |
+
+Eliminar una cuenta es **lógico**: se cancelan sus reservas activas futuras (el horario queda libre), la cuenta se anonimiza («Cuenta eliminada», correo y contraseña inutilizados) y se conserva el registro de sus reservas pasadas para el historial de las salas. El correo queda libre para volver a registrarse y el token anterior deja de funcionar al instante. Nunca se elimina a la única persona administradora (`409`).
+
+### Contraseñas: cambio y recuperación
+
+- **Cambiar** (*Mi cuenta*): se pide la contraseña actual. La nueva debe ser distinta y cumplir la misma regla que el registro (8 a 72 caracteres). Al cambiarla **se cierran las demás sesiones** (el token se compara con `passwordChangedAt`) y la sesión actual sigue con un token nuevo.
+- **Olvidé mi contraseña** (pantalla de inicio de sesión): se envía un enlace por correo.
+  - El token son 256 bits aleatorios, **solo se guarda su hash**, vence en 30 minutos y sirve **una vez**. Pedir otro enlace anula el anterior.
+  - `forgot` responde igual exista o no el correo, para no revelar qué cuentas están registradas; también se calla si falla el envío. Máximo 3 solicitudes por hora y cuenta, y 50 peticiones por 15 min y IP a `/api/auth` (`429`).
+- **Plan B sin correo** (*Usuarios*, solo administrador): *Restablecer contraseña* genera el mismo enlace y se muestra solo al administrador, que se lo entrega a la persona. Al usarlo se cierran sus sesiones.
+- **Correo en desarrollo:** sin `SMTP_HOST` en `backend/.env`, el correo **se imprime en la consola de la API** y el enlace se copia de ahí. Para enviar correos de verdad define `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS` y `SMTP_FROM`, y `APP_URL` con la dirección pública de la interfaz.
 
 Ejemplo:
 
@@ -173,7 +187,7 @@ Pantalla *Reservar*:
 - **Administrar salas** abre con la **lista de salas ya creadas** (con ubicación, capacidad y duración de reservas); el alta se hace con el botón flotante **«Crear sala»**, abajo a la derecha, que abre el formulario completo (datos, duración mínima y máxima de las reservas, horario semanal y equipos). Al crear la sala el formulario se cierra; si el servidor la rechaza, se conserva lo escrito.
 - **Un solo estilo de alertas para todo el sistema** (`components/notify.tsx`): confirmaciones, éxitos y errores del servidor se muestran como la ventana de «borrar sala» (icono, título, mensaje y botones). El título sale del código HTTP, los mismos del diagrama de flujo (401 No autenticado, 400 Datos no válidos, 409 conflicto, 422 no se puede completar…), y los errores de validación listan los campos. Los avisos en vivo mientras se ajusta el horario (p. ej. «se solapa») siguen siendo en línea para no interrumpir.
 - Al **borrar una sala** se pide confirmación; si tiene reservas la alerta explica cuántas tiene y ofrece **Desactivar sala**, y si se borra aparece una alerta de éxito con lo eliminado. Junto a «Borrar sala» hay también un botón **Desactivar/Activar sala**.
-- **Mi cuenta** (todos los roles): datos básicos y **Borrar mi cuenta**, que avisa cuántas reservas activas se cancelarán y pide la contraseña. El administrador además puede **eliminar la cuenta de otras personas** desde *Usuarios*, con confirmación y el mismo aviso.
+- **Mi cuenta** (todos los roles): datos básicos, **Cambiar contraseña** y **Borrar mi cuenta**, que avisa cuántas reservas activas se cancelarán y pide la contraseña. El administrador además puede **eliminar la cuenta de otras personas** desde *Usuarios*, con confirmación y el mismo aviso.
 - En **Todas las reservas / Mis reservas** se puede **ordenar** (próximas a ocuparse, o por fecha de creación: más recientes / más antiguas) y **filtrar** por sala, por equipo (o solo sala completa) y por estado. El filtro de equipo depende de la sala elegida; la tabla muestra cuándo se creó cada reserva y un botón «Quitar filtros».
 - Los **equipos se muestran como una matriz de recuadros** (verde = disponible, rojo = mantenimiento, gris rayado = de baja). Al pulsar uno, el administrador ve sus datos y las acciones: marcar disponible, poner en mantenimiento, dar de baja o borrar; los usuarios ven su estado y tipo.
 - Al **crear una sala** (administración) se define de una vez el horario semanal y el número de equipos, con una cuadrícula verde/roja para marcar cuáles no están disponibles.
@@ -204,6 +218,6 @@ Usé Claude (Claude Code) como par de programación en todo el desarrollo, traba
 
 - **Concurrencia con varias instancias:** el candado es en proceso. Con más de una instancia del servidor habría que reforzarlo en BD; en PostgreSQL, con `EXCLUDE USING gist` sobre `tstzrange`.
 - **Horarios:** un solo bloque por día y sin cruce de medianoche; los horarios partidos (p. ej. cierre a mediodía) o festivos quedan fuera.
-- **Sin tests de componentes ni end-to-end del frontend** (solo de la lógica pura) y sin recuperación de contraseña ni verificación de correo.
+- **Sin tests de componentes ni end-to-end del frontend** (solo de la lógica pura) y sin verificación de correo al registrarse. La recuperación de contraseña depende de un SMTP configurado (en desarrollo imprime el correo en consola) y su limitador de intentos es en memoria, por proceso.
 - **Reservas recurrentes, notificaciones y reservar varios equipos a la vez** no están implementadas.
 - El token vive en `localStorage`; en producción convendría una cookie `HttpOnly` y HTTPS.

@@ -9,6 +9,7 @@ erDiagram
     User ||--o{ Reservation : realiza
     Room ||--o{ Equipment : contiene
     Room ||--o{ OperatingHour : "abre en"
+    User ||--o{ PasswordReset : "solicita"
     Room ||--o{ Reservation : recibe
     Equipment |o--o{ Reservation : "reservado en"
 
@@ -20,6 +21,15 @@ erDiagram
         enum role "ADMIN | USER"
         datetime createdAt
         datetime deletedAt "nulo = cuenta activa"
+        datetime passwordChangedAt "anula los tokens emitidos antes"
+    }
+    PasswordReset {
+        int id PK
+        int userId FK
+        string tokenHash UK "SHA-256; el token nunca se guarda"
+        datetime expiresAt "30 min"
+        datetime usedAt "nulo = pendiente"
+        datetime createdAt
     }
     Room {
         int id PK
@@ -68,6 +78,7 @@ erDiagram
 | Tabla | Propósito | Restricciones clave |
 | --- | --- | --- |
 | `User` | Usuarios y rol básico (`ADMIN` administra salas/equipos; `USER` reserva). | `email` único. |
+| `PasswordReset` | Enlaces de recuperación de contraseña. | `tokenHash` único; se borra en cascada con la cuenta; índice `(userId, createdAt)` para limitar solicitudes por hora. |
 | `Room` | Sala de cómputo. | `name` único; `timezone` para interpretar horarios; `minMinutes`/`maxMinutes` (múltiplos de 15, mínimo ≤ máximo) limitan la duración de sus reservas. |
 | `Equipment` | Equipo dentro de una sala. | FK a `Room`; `serialNumber` único; `status` controla si es reservable. |
 | `OperatingHour` | Horario de apertura por día de la semana. | Único `(roomId, dayOfWeek)`; sin fila = cerrado ese día. |
@@ -84,6 +95,7 @@ erDiagram
 - **SQLite sin exclusion constraint:** la validación se hace en código dentro de una transacción. SQLite serializa las escrituras, lo que evita la condición de carrera entre dos reservas simultáneas. En PostgreSQL se reforzaría con `EXCLUDE USING gist` sobre `tstzrange`.
 - **Fechas en UTC:** `startAt`/`endAt` se guardan en UTC. Los horarios de operación son hora local de la sala (`Room.timezone`), por lo que al validar se convierte la reserva a esa zona (incluye cambios de horario de verano).
 - **Cancelación lógica:** cancelar cambia `status` a `CANCELLED` y registra `cancelledAt`; se conserva el historial y el slot queda libre.
+- **Contraseñas: tokens de un solo uso y sesiones revocables:** el enlace de recuperación lleva 256 bits aleatorios y en la base solo se guarda su hash, así que una copia de la base no permite restablecer cuentas. Un enlace usado o reemplazado se marca con `usedAt` (no se borra) para que siga contando en el límite de 3 solicitudes por hora. Los JWT no se pueden invalidar uno por uno, por eso `User.passwordChangedAt` cierra todas las sesiones emitidas antes del cambio (se compara en segundos con el `iat` del token).
 - **Cuentas: eliminación lógica (`User.deletedAt`):** `Reservation.userId` es obligatorio y se protege el historial, así que una cuenta no se borra de la tabla: se cancelan sus reservas activas futuras y se anonimiza (nombre «Cuenta eliminada», correo y contraseña inutilizados, `deletedAt` con la fecha). Se conservan las reservas pasadas y canceladas. Las cuentas eliminadas no aparecen en listados ni pueden iniciar sesión, y su correo queda libre.
 - **Borrado restringido:** no se puede borrar una sala, equipo o usuario con reservas (`onDelete: Restrict`); se desactiva (`active`, `status = RETIRED`). Los horarios sí se eliminan en cascada con la sala. Una sala **sin reservas** sí se puede borrar: la API borra en una transacción sus equipos, su horario y la sala (sin reservas no hay historial que proteger).
 - **Enums nativos de Prisma** para `Role`, `EquipmentStatus` y `ReservationStatus`.
