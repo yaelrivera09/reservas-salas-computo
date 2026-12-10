@@ -90,6 +90,49 @@ roomsRouter.patch('/:id', requireRole('ADMIN'), async (req, res, next) => {
   }
 });
 
+const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Formato HH:mm (00:00-23:59)');
+
+const hoursSchema = z
+  .array(
+    z.object({
+      dayOfWeek: z.number().int().min(0).max(6),
+      openTime: timeSchema,
+      closeTime: timeSchema,
+    }),
+  )
+  .max(7)
+  .superRefine((hours, ctx) => {
+    const seen = new Set<number>();
+    hours.forEach((h, i) => {
+      if (seen.has(h.dayOfWeek)) {
+        ctx.addIssue({ code: 'custom', path: [i, 'dayOfWeek'], message: 'Día repetido' });
+      }
+      seen.add(h.dayOfWeek);
+      // HH:mm compara bien como texto. Se exige apertura < cierre (sin horarios que crucen medianoche).
+      if (h.openTime >= h.closeTime) {
+        ctx.addIssue({ code: 'custom', path: [i, 'closeTime'], message: 'El cierre debe ser posterior a la apertura' });
+      }
+    });
+  });
+
+// Reemplaza el horario semanal completo. Los días omitidos quedan cerrados.
+roomsRouter.put('/:id/hours', requireRole('ADMIN'), async (req, res, next) => {
+  try {
+    const id = idParam.parse(req.params.id);
+    const hours = hoursSchema.parse(req.body);
+    if (!(await prisma.room.findUnique({ where: { id } }))) {
+      throw new HttpError(404, 'Sala no encontrada');
+    }
+    await prisma.$transaction([
+      prisma.operatingHour.deleteMany({ where: { roomId: id } }),
+      prisma.operatingHour.createMany({ data: hours.map((h) => ({ ...h, roomId: id })) }),
+    ]);
+    res.json(await prisma.operatingHour.findMany({ where: { roomId: id }, orderBy: { dayOfWeek: 'asc' } }));
+  } catch (e) {
+    next(e);
+  }
+});
+
 // Solo se borra una sala sin equipos ni reservas; en otro caso se debe desactivar (active=false).
 roomsRouter.delete('/:id', requireRole('ADMIN'), async (req, res, next) => {
   try {
