@@ -50,7 +50,7 @@ Usuarios de demostración (solo para desarrollo; cámbialos fuera de él):
 
 Cualquiera puede además registrarse desde la pantalla de login; el registro público siempre crea rol `USER`.
 
-Variables de `backend/.env`: `DATABASE_URL` (ruta SQLite), `JWT_SECRET` (**cámbialo** en cualquier entorno compartido), `PORT`, `APP_URL` y las `SMTP_*` (correo, opcionales).
+Variables de `backend/.env`: `DATABASE_URL` (ruta SQLite), `JWT_SECRET` (**obligatorio en producción**: con `NODE_ENV=production` el servidor no arranca si falta o conserva el valor de ejemplo; **cámbialo** en cualquier entorno compartido), `CORS_ORIGIN` (orígenes del navegador permitidos, por defecto `http://localhost:5173`), `PORT`, `APP_URL` y las `SMTP_*` (correo, opcionales). Medidas de seguridad y estado de las dependencias: [docs/seguridad.md](docs/seguridad.md).
 
 > **Recuperar la contraseña en desarrollo.** Sin `SMTP_HOST` configurado la aplicación **no envía correos**: el enlace de recuperación (con su código) **se imprime en la consola de la API**, la terminal donde corre `npm run dev:api`. Para recuperar una cuenta:
 >
