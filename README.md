@@ -54,6 +54,22 @@ npm run dev:web   # UI en http://localhost:5173 (proxy /api -> :3000)
 | GET | `/api/rooms/:roomId/equipment`, `/api/equipment/:id` | Autenticado (USER no ve equipos `RETIRED`) |
 | POST | `/api/rooms/:roomId/equipment` | `ADMIN` |
 | PATCH / DELETE | `/api/equipment/:id` | `ADMIN` (mantenimiento/baja bloqueados con reservas futuras; DELETE solo sin reservas) |
+| POST | `/api/reservations` | Autenticado. Sala completa (`equipmentId` nulo) o un equipo |
+| GET | `/api/reservations`, `/api/reservations/:id` | USER: solo las suyas. ADMIN: todas. Filtros: `roomId`, `equipmentId`, `status`, `from`, `to` (`userId` solo ADMIN) |
+| PATCH | `/api/reservations/:id` | Dueño o ADMIN. Cambia horario y/o notas |
+| POST | `/api/reservations/:id/cancel` | Dueño o ADMIN. Cancelación lógica |
+| GET | `/api/rooms/:id/availability?from&to` | Autenticado. Horarios ocupados (sin datos personales), máx. 31 días |
+
+### Reglas de las reservas
+
+Códigos: `400` datos mal formados · `422` regla de negocio incumplida · `409` solapamiento o estado incompatible · `404` no existe (o no es tuya).
+
+- Fechas ISO 8601 **con zona** (`2027-03-01T16:00:00Z`); se guardan en UTC.
+- Fin posterior al inicio, no en el pasado, de 15 min a 4 h, con hasta 90 días de anticipación.
+- Sala activa; equipo de esa sala y `AVAILABLE`.
+- Dentro del horario de operación **en la zona horaria de la sala**, el mismo día local (no cruza medianoche).
+- **Solapamiento:** intervalos `[inicio, fin)`, así que 10–12 y 12–13 no chocan. Una reserva de sala completa choca con cualquier reserva de la sala; una de equipo, con la sala completa o con ese equipo. Las canceladas no cuentan.
+- **Concurrencia:** validar y escribir ocurre dentro de una transacción con exclusión mutua en proceso; un test lanza 10 peticiones simultáneas al mismo horario y exactamente una se crea. Con varias instancias del servidor habría que reforzarlo en BD (en PostgreSQL, `EXCLUDE USING gist`).
 
 Autenticación con `Authorization: Bearer <token>` (JWT). El rol se consulta en BD en cada petición.
 

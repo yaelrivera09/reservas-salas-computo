@@ -19,6 +19,17 @@ Formato por entrada: **Prompt** → **Qué generó** → **Qué corregí/acepté
 - **Decisiones mías:** `serialNumber` es único pero opcional; una cadena vacía se normaliza a `null` porque, si no, dos equipos sin serie chocarían por la restricción única. Un equipo no puede pasar a mantenimiento/baja con reservas futuras activas (409) para no dejar reservas sobre un equipo inutilizable. No se borra un equipo con historial de reservas: se da de baja.
 - **Pruebas:** como las reservas aún no tienen endpoint, los tests las crean directo con Prisma para validar estas reglas.
 
+## 6. Reservas (feat/reservas)
+- **Prompt:** implementar crear/consultar/editar/cancelar reservas con validación de solapamiento, horario de operación por zona horaria y concurrencia; probar edge cases y commits por paso.
+- **Decisiones mías:**
+  - Intervalos semiabiertos `[inicio, fin)` y test explícito de contiguos (10–12 y 12–13).
+  - Sala completa vs equipo se bloquean mutuamente; las reservas canceladas no cuentan.
+  - Horario evaluado en la zona de la sala con `Intl` (no offsets a mano) y comparando `HH:mm:ss`, para que 20:00:30 no pase como "20:00".
+  - El 409 devuelve solo el rango en conflicto, sin datos de otros usuarios; reservas ajenas devuelven 404.
+  - Al editar se excluye la propia reserva del chequeo de solapamiento.
+- **Verificación crítica:** para comprobar que el test de concurrencia realmente detecta el problema, quité temporalmente el candado: el test falló (timeouts de SQLite y 500). Restauré el archivo y volvió a pasar.
+- **Error propio:** al restaurar el archivo después de esa prueba lo leí con la codificación equivocada y corrompí los acentos; lo detecté en `git diff` y lo recuperé desde el commit.
+
 ## 1. Definición del enfoque
 - **Prompt:** revisar el PDF de la prueba y definir forma de trabajo y herramientas.
 - **Generó:** propuesta de stack, flujo de ramas/PRs, reglas de negocio y edge cases.
