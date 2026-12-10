@@ -53,6 +53,15 @@ Formato por entrada: **Prompt** → **Qué generó** → **Qué corregí/acepté
 - **Decisión:** stack acotado a Express + Prisma + SQLite + React/Vite; SQLite no tiene exclusion constraint, así que el solapamiento se valida en transacción.
 
 <<<<<<< HEAD
+## 14. Filtros y orden de las reservas (feat/filtros-reservas)
+- **Pedido:** en "todas las reservas", ordenar por fecha en que se hizo o por las próximas a ocuparse, y filtrar por sala y por equipo.
+- **Decisiones mías:**
+  - El filtrado y el orden se hacen **en el servidor** (`sort`, `roomId`, `equipmentId`) y no en el navegador, para que siga siendo correcto si hay muchas reservas y para poder probarlo con tests (9 nuevos).
+  - "Próximas a ocuparse" no es solo ordenar por inicio: las que aún no terminaron van primero (por inicio ascendente) y después las pasadas, la más reciente primero; un orden simple por inicio dejaba el historial viejo arriba.
+  - `equipmentId=room` para ver solo reservas de sala completa (un id numérico no puede expresar "ninguno").
+  - El filtro de equipo depende de la sala (se desactiva sin sala) y se reinicia al cambiarla, para no quedar con una combinación imposible.
+- **Verificado en el navegador:** filtrar por sala (9 → 4) y aparición de las opciones de equipo.
+
 ## 13. Alertas únicas, barra única y matriz de equipos (feat/alertas-modales)
 - **Pedido:** que todas las alertas sean como la de «borrar sala» (también las del diagrama: 401, 400, 422, 409), botón «Desactivar sala» junto a «Borrar sala», una sola barra de disponibilidad según lo elegido, y los equipos como matriz de recuadros con acciones al pulsar.
 - **Decisiones mías:**
