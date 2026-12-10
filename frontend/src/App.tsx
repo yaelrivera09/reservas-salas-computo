@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import { AuthProvider, useAuth } from './auth';
+import Book from './pages/Book';
 import Login from './pages/Login';
+import Rooms from './pages/Rooms';
 
 type View = 'salas' | 'reservar' | 'reservas' | 'admin-salas' | 'admin-usuarios';
 
 function Shell() {
   const { user, loading, logout } = useAuth();
   const [view, setView] = useState<View>('salas');
+  const [bookRoom, setBookRoom] = useState<number | undefined>();
 
   if (loading) return <p className="center muted">Cargando…</p>;
   if (!user) return <Login />;
@@ -46,7 +49,16 @@ function Shell() {
         </span>
       </header>
       <main className="page">
-        <p className="muted">Vista: {view} (en construcción)</p>
+        {view === 'salas' && (
+          <Rooms
+            onBook={(id) => {
+              setBookRoom(id);
+              setView('reservar');
+            }}
+          />
+        )}
+        {view === 'reservar' && <Book initialRoomId={bookRoom} />}
+        {view !== 'salas' && view !== 'reservar' && <p className="muted">Vista: {view} (en construcción)</p>}
       </main>
     </>
   );
