@@ -59,8 +59,12 @@ export async function validateTarget(
 }
 
 // Dos intervalos semiabiertos [a, b) y [c, d) se solapan si a < d y b > c (por eso 10-11 y 11-12 no chocan).
-// Una reserva de sala completa choca con cualquier reserva de la sala; una de equipo, con la
-// sala completa o con ese mismo equipo.
+// La regla es asimétrica a propósito:
+//  - una reserva de sala completa choca SOLO con otra de sala completa. Los equipos que otra persona
+//    tenga apartados en ese horario simplemente no estarán disponibles para quien reserva la sala
+//    (la interfaz se lo avisa);
+//  - una reserva de equipo choca con la sala completa o con ese mismo equipo: mientras la sala
+//    está reservada no se puede apartar ninguno de sus equipos.
 export async function assertNoOverlap(
   tx: Tx,
   roomId: number,
@@ -75,7 +79,7 @@ export async function assertNoOverlap(
     startAt: { lt: end },
     endAt: { gt: start },
     ...(excludeId ? { id: { not: excludeId } } : {}),
-    ...(equipmentId != null ? { OR: [{ equipmentId: null }, { equipmentId }] } : {}),
+    ...(equipmentId != null ? { OR: [{ equipmentId: null }, { equipmentId }] } : { equipmentId: null }),
   };
   const conflict = await tx.reservation.findFirst({ where, orderBy: { startAt: 'asc' } });
   if (conflict) {

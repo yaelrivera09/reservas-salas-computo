@@ -131,18 +131,34 @@ describe('crear reserva: solapamiento', () => {
     expect((await book({ roomId, ...slot(3, 10, 12) }, other)).status).toBe(201);
   });
 
-  it('sala completa vs equipo: se bloquean mutuamente; equipos distintos no', async () => {
+  it('equipo reservado: la sala completa SÍ se puede reservar, el mismo equipo no y otro equipo sí', async () => {
     const [pc1, pc2] = await Promise.all(
       ['PC-1', 'PC-2'].map((name) => prisma.equipment.create({ data: { roomId, name, type: 'PC' } })),
     );
-    // Equipo reservado -> no se puede reservar la sala completa, pero sí otro equipo.
     await book({ roomId, equipmentId: pc1.id, ...slot(3, 10, 12) });
-    expect((await book({ roomId, ...slot(3, 11, 13) }, other)).status).toBe(409);
+    // La sala completa se puede apartar aunque PC-1 esté reservado (PC-1 no estará disponible para quien la reserva).
+    expect((await book({ roomId, ...slot(3, 11, 13) }, other)).status).toBe(201);
     expect((await book({ roomId, equipmentId: pc1.id, ...slot(3, 11, 13) }, other)).status).toBe(409);
-    expect((await book({ roomId, equipmentId: pc2.id, ...slot(3, 11, 13) }, other)).status).toBe(201);
+    // Otro equipo: la sala completa ya está reservada en 11-13, así que choca ahí pero no en 9-10.
+    expect((await book({ roomId, equipmentId: pc2.id, ...slot(3, 9, 10) }, other)).status).toBe(201);
+    expect((await book({ roomId, equipmentId: pc2.id, ...slot(3, 12, 13) }, other)).status).toBe(409);
+  });
 
-    // Sala completa reservada -> ningún equipo de esa sala.
+  it('sala completa reservada: no se puede apartar ningún equipo ni otra sala completa', async () => {
+    const pc = await prisma.equipment.create({ data: { roomId, name: 'PC-1', type: 'PC' } });
     await book({ roomId, ...slot(4, 10, 12) });
-    expect((await book({ roomId, equipmentId: pc2.id, ...slot(4, 11, 12) }, other)).status).toBe(409);
+    expect((await book({ roomId, equipmentId: pc.id, ...slot(4, 11, 12) }, other)).status).toBe(409);
+    expect((await book({ roomId, ...slot(4, 11, 12) }, other)).status).toBe(409);
+    // Fuera de ese horario el equipo sí está libre.
+    expect((await book({ roomId, equipmentId: pc.id, ...slot(4, 12, 13) }, other)).status).toBe(201);
+  });
+
+  it('dos reservas de equipos distintos y luego la sala completa en el mismo horario conviven', async () => {
+    const [pc1, pc2] = await Promise.all(
+      ['PC-1', 'PC-2'].map((name) => prisma.equipment.create({ data: { roomId, name, type: 'PC' } })),
+    );
+    expect((await book({ roomId, equipmentId: pc1.id, ...slot(3, 10, 11) })).status).toBe(201);
+    expect((await book({ roomId, equipmentId: pc2.id, ...slot(3, 10, 11) }, other)).status).toBe(201);
+    expect((await book({ roomId, ...slot(3, 10, 11) }, other)).status).toBe(201);
   });
 });
