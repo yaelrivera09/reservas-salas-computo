@@ -318,12 +318,6 @@ td {
   background: var(--c);
 }
 
-@media (max-width: 600px) {
-  .topbar {
-    padding: 0.5rem;
-  }
-}
-
 /* Alta de sala: bloques del formulario y cuadrícula de equipos */
 .fieldset {
   border: 1px solid var(--border);
