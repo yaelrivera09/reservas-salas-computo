@@ -3,7 +3,9 @@ import { api, type Busy, type Equipment, type Reservation, type Room } from '../
 import Timeline, { type Block } from '../components/Timeline';
 import { Alert, errorText, Field, Modal, useLoad } from '../components/ui';
 import { clip, firstFreeSlot, hhmm, MIN_MINUTES, selectionError, windowStart } from '../slots';
-import { fmtDate, fmtTime, localDate, localTime, toMinutes, weekdayOf, zonedToUtc } from '../time';
+import DateField from '../components/DateField';
+import { isoToDisplay } from '../dates';
+import { DAY_NAMES, fmtDate, fmtTime, localDate, localTime, toMinutes, weekdayOf, zonedToUtc } from '../time';
 
 /** Sala y fecha elegidas; viven en App para no perderse al cambiar de pestaña. */
 export interface BookPrefs {
@@ -237,8 +239,8 @@ function BookForm({
               ))}
             </select>
           </Field>
-          <Field label="Fecha">
-            <input type="date" value={date} min={today} onChange={(e) => changeDate(e.target.value)} required />
+          <Field label="Fecha (DD/MM/AAAA)">
+            <DateField value={date} min={today} onChange={changeDate} />
           </Field>
           <Field label="Inicio">
             <input type="time" step={900} value={start} onChange={(e) => changeStart(e.target.value)} required disabled={!windowOpen} />
@@ -263,7 +265,7 @@ function BookForm({
 
         <div>
           <h3>
-            {fmtDate(from0, tz)}
+            {DAY_NAMES[weekdayOf(date)]} {isoToDisplay(date)}
             {windowOpen && (
               <span className="muted">
                 {' '}

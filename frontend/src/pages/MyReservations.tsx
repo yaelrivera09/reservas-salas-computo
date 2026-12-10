@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { api, type Reservation } from '../api';
 import { useAuth } from '../auth';
+import DateField from '../components/DateField';
 import { Alert, errorText, Field, useLoad } from '../components/ui';
 import { fmtDate, fmtTime, localDate, localTime, zonedToUtc } from '../time';
 
@@ -146,7 +147,7 @@ function EditForm({ r, onDone }: { r: Reservation; onDone: (ok: boolean) => void
   return (
     <form onSubmit={save} className="grid-form">
       <div className="row">
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required aria-label="Fecha" />
+        <DateField value={date} onChange={setDate} />
         <input type="time" step={900} value={start} onChange={(e) => setStart(e.target.value)} required aria-label="Inicio" />
         <input type="time" step={900} value={end} onChange={(e) => setEnd(e.target.value)} required aria-label="Fin" />
       </div>
