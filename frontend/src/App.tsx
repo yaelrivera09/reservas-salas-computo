@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { type User } from './api';
 import { AuthProvider, useAuth } from './auth';
 import { NotifyProvider } from './components/notify';
+import ThemeToggle from './components/ThemeToggle';
 import Account from './pages/Account';
 import AdminRooms from './pages/AdminRooms';
 import AdminUsers from './pages/AdminUsers';
@@ -58,6 +59,7 @@ function Authenticated({ user }: { user: User }) {
             ))}
         </nav>
         <span className="who">
+          <ThemeToggle />
           {user.name} <small>({isAdmin ? 'Administrador' : 'Usuario'})</small>
           <button className="btn small" onClick={logout}>
             Salir

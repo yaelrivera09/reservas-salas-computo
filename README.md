@@ -154,6 +154,8 @@ React + Vite, sin librerías de UI ni router (para mantenerla ligera y explicabl
 - **Todos:** *Salas* (horario y equipos), *Reservar* (sala completa o un equipo, con línea de tiempo de ocupación del día) y *Mis reservas* (editar horario, cancelar).
 - **ADMIN:** *Todas las reservas*, *Administrar salas* (datos, horario semanal, equipos y su estado) y *Usuarios* (cambiar rol).
 
+**Diseño visual:** minimalista con *liquid glass* (superficies translúcidas con desenfoque, borde fino y reflejo superior) sobre fondos de manchas verdes, paleta **verde bosque + crema** y **modo día / noche** con un selector en la barra superior y en el login. El modo elegido se guarda en el navegador y, si no se eligió, se usa el del sistema; un pequeño script en `index.html` lo aplica antes de pintar para evitar parpadeos. Todo el estilo sale de *tokens* en `frontend/src/theme.css` (colores, cristal, radios): cambiar de modo es cambiar `data-theme` en `<html>`. Hay alternativas para navegadores sin `backdrop-filter` y para quien pide menos transparencia o menos movimiento. Los contrastes texto/fondo cumplen WCAG AA (≥ 4,5:1) en ambos modos (medido, no a ojo).
+
 Token JWT en `localStorage`; un `401` cierra la sesión. Tema claro/oscuro según el sistema. Al iniciar sesión siempre se abre *Salas*, también si se cambia de usuario.
 
 Pantalla *Reservar*:

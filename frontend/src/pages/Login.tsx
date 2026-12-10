@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useAuth } from '../auth';
 import { useNotify } from '../components/notify';
+import ThemeToggle from '../components/ThemeToggle';
 import { Field } from '../components/ui';
 
 export default function Login() {
@@ -27,6 +28,9 @@ export default function Login() {
 
   return (
     <main className="auth">
+      <div className="auth-theme">
+        <ThemeToggle />
+      </div>
       <form className="card" onSubmit={submit}>
         <h1>Reservas de salas de cómputo</h1>
         <p className="muted">{mode === 'login' ? 'Inicia sesión para reservar.' : 'Crea tu cuenta.'}</p>

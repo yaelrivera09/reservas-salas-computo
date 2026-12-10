@@ -1,0 +1,444 @@
+/*
+ * Tema: minimalista con "liquid glass", verde bosque + crema, modo día y noche.
+ * Los componentes solo usan los tokens de abajo; cambiar de modo es cambiar `data-theme` en <html>
+ * (lo hace ThemeToggle y un script en index.html evita el parpadeo al cargar).
+ */
+
+:root {
+  color-scheme: light;
+
+  /* Paleta base */
+  --forest-900: #0f2a20;
+  --forest-700: #1f4d3a;
+  --forest-600: #2a6a4f;
+  --cream-50: #fdfbf4;
+  --cream-100: #f7f2e4;
+  --cream-200: #efe7d0;
+
+  /* Modo día: crema con acentos de verde bosque */
+  --bg: #f3eedf;
+  --text: #1a2c23;
+  --muted: #566a5f;
+  --primary: var(--forest-700);
+  --primary-text: var(--cream-100);
+  --danger: #b3382c;
+  --ok: #2b7a52;
+  --warn: #8a5d0b;
+
+  /* Cristal */
+  --surface: rgba(255, 252, 243, 0.6);
+  --surface-strong: rgba(255, 252, 243, 0.9);
+  --field: rgba(255, 255, 255, 0.55);
+  --border: rgba(31, 77, 58, 0.16);
+  --glass-edge: rgba(255, 255, 255, 0.8);
+  --shadow: 0 10px 34px rgba(31, 77, 58, 0.12);
+  --scrim: rgba(15, 42, 32, 0.38);
+  --blur: 18px;
+
+  /* Fondo: manchas de color que el cristal desenfoca */
+  --aura-1: rgba(59, 133, 102, 0.3);
+  --aura-2: rgba(226, 214, 182, 0.95);
+  --aura-3: rgba(42, 106, 79, 0.2);
+
+  /* Disponibilidad */
+  --free: rgba(43, 122, 82, 0.24);
+  --busy: rgba(179, 56, 44, 0.34);
+  --info: rgba(206, 154, 38, 0.72);
+
+  --radius: 18px;
+  --radius-sm: 12px;
+
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+  color: var(--text);
+  line-height: 1.5;
+}
+
+/* Modo noche: bosque profundo con texto crema */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg: #0b1912;
+  --text: #ece6d2;
+  --muted: #9db1a4;
+  --primary: #e6dcbc;
+  --primary-text: #10271c;
+  --danger: #ff8f82;
+  --ok: #6fd7a0;
+  --warn: #f0c35a;
+
+  --surface: rgba(24, 50, 39, 0.52);
+  --surface-strong: rgba(18, 38, 29, 0.9);
+  --field: rgba(255, 255, 255, 0.06);
+  --border: rgba(236, 230, 210, 0.14);
+  --glass-edge: rgba(255, 255, 255, 0.16);
+  --shadow: 0 14px 42px rgba(0, 0, 0, 0.45);
+  --scrim: rgba(2, 10, 6, 0.6);
+
+  --aura-1: rgba(59, 133, 102, 0.38);
+  --aura-2: rgba(30, 72, 54, 0.85);
+  --aura-3: rgba(230, 220, 188, 0.07);
+
+  --free: rgba(111, 215, 160, 0.22);
+  --busy: rgba(255, 143, 130, 0.36);
+  --info: rgba(240, 195, 90, 0.55);
+}
+
+* {
+  box-sizing: border-box;
+}
+html {
+  background: var(--bg);
+}
+body {
+  margin: 0;
+  min-height: 100vh;
+  color: var(--text);
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(900px 600px at 8% -5%, var(--aura-1), transparent 62%),
+    radial-gradient(800px 520px at 100% 0%, var(--aura-2), transparent 58%),
+    radial-gradient(700px 500px at 60% 112%, var(--aura-3), transparent 62%);
+  background-attachment: fixed;
+}
+h1 {
+  font-size: 1.45rem;
+  margin: 0 0 0.25rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+h2 {
+  font-size: 1.2rem;
+  margin: 0 0 0.75rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+h3 {
+  font-size: 1rem;
+  margin: 0 0 0.5rem;
+  font-weight: 620;
+}
+.muted {
+  color: var(--muted);
+}
+.center {
+  text-align: center;
+  margin-top: 4rem;
+}
+
+/* Cristal: superficie translúcida con desenfoque, borde fino y reflejo superior */
+.glass,
+.card,
+.topbar,
+.modal {
+  background: var(--surface);
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(1.5);
+  backdrop-filter: blur(var(--blur)) saturate(1.5);
+  border: 1px solid var(--border);
+  box-shadow:
+    var(--shadow),
+    inset 0 1px 0 var(--glass-edge);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass,
+  .card,
+  .topbar,
+  .modal {
+    background: var(--surface-strong);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass,
+  .card,
+  .topbar,
+  .modal {
+    background: var(--surface-strong);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* Barra superior flotante */
+.topbar {
+  position: sticky;
+  top: 0.75rem;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 1.1rem;
+  margin: 0.75rem;
+  padding: 0.55rem 0.9rem;
+  border-radius: 22px;
+}
+.topbar strong {
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.topbar nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem;
+  flex: 1;
+}
+.who {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.tab {
+  background: none;
+  border: 0;
+  padding: 0.4rem 0.8rem;
+  border-radius: 999px;
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.92rem;
+  transition: background 0.15s;
+}
+.tab:hover {
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+}
+.tab.active {
+  background: var(--primary);
+  color: var(--primary-text);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--primary) 35%, transparent);
+}
+
+.page {
+  max-width: 1040px;
+  margin: 1.25rem auto 3rem;
+  padding: 0 1rem;
+  display: grid;
+  gap: 1.1rem;
+}
+.auth {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  position: relative;
+}
+.auth-theme {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+}
+.card {
+  border-radius: var(--radius);
+  padding: 1.1rem 1.3rem;
+  display: grid;
+  gap: 0.8rem;
+  width: 100%;
+}
+.auth .card {
+  max-width: 400px;
+}
+/* El espaciado lo da el `gap` del contenedor: sin márgenes propios de los párrafos ni títulos */
+.card p,
+.card h1,
+.card h2,
+.card h3 {
+  margin: 0;
+}
+.card details > p,
+.card details > ul {
+  margin-top: 0.5rem;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 1.1rem;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+.row.between {
+  justify-content: space-between;
+}
+.form-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.8rem;
+}
+
+.field {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.9rem;
+}
+.field > span {
+  color: var(--muted);
+}
+input,
+select,
+textarea {
+  font: inherit;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--field);
+  color: var(--text);
+  width: 100%;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+select option {
+  background: var(--surface-strong);
+  color: var(--text);
+}
+input[type='checkbox'] {
+  width: auto;
+  accent-color: var(--primary);
+}
+input::placeholder {
+  color: color-mix(in srgb, var(--muted) 70%, transparent);
+}
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 28%, transparent);
+}
+button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.btn {
+  font: inherit;
+  padding: 0.5rem 1rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--field);
+  color: var(--text);
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    transform 0.1s,
+    box-shadow 0.15s;
+}
+.btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 12%, var(--field));
+}
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.btn.primary {
+  background: var(--primary);
+  color: var(--primary-text);
+  border-color: transparent;
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--primary) 30%, transparent);
+}
+.btn.primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary) 88%, var(--text));
+}
+.btn.danger {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 60%, transparent);
+}
+.btn.danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 14%, var(--field));
+}
+.btn.small {
+  padding: 0.22rem 0.65rem;
+  font-size: 0.85rem;
+  border-radius: 10px;
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.link {
+  background: none;
+  border: 0;
+  color: var(--primary);
+  cursor: pointer;
+  font: inherit;
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+:root[data-theme='dark'] .link {
+  color: var(--text);
+}
+
+/* Selector día / noche */
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.7rem 0.3rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--field);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.theme-toggle:hover {
+  background: color-mix(in srgb, var(--primary) 12%, var(--field));
+}
+.theme-toggle svg {
+  width: 1.05rem;
+  height: 1.05rem;
+}
+
+.alert {
+  padding: 0.6rem 0.85rem;
+  border-radius: var(--radius-sm);
+  font-size: 0.92rem;
+}
+.alert-error {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--danger) 70%, transparent);
+}
+.alert-ok {
+  background: color-mix(in srgb, var(--ok) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ok) 70%, transparent);
+}
+.alert-warn {
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--warn) 70%, transparent);
+}
+.alert ul {
+  margin: 0.3rem 0 0;
+  padding-left: 1.2rem;
+}
+
+.badge {
+  display: inline-block;
+  padding: 0.05rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  border: 1px solid var(--border);
+}
+.badge.ok {
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 60%, transparent);
+}
+.badge.bad {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 60%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+@media (max-width: 600px) {
+  .topbar {
+    margin: 0.5rem;
+    padding: 0.5rem;
+    border-radius: 18px;
+  }
+}
