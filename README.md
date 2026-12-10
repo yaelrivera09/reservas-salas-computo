@@ -37,6 +37,19 @@ npm run dev:web   # UI en http://localhost:5173 (proxy /api -> :3000)
 | `npm run build` | Compila backend y frontend         |
 | `npm test`      | Tests del backend                  |
 
+## Interfaz
+
+React + Vite (sin librerías de UI ni router, para mantenerla ligera). Navegación según el rol:
+
+- **Todos:** *Salas* (horario y equipos), *Reservar* (sala completa o un equipo, con línea de tiempo de ocupación del día) y *Mis reservas* (editar horario, cancelar).
+- **ADMIN:** *Todas las reservas*, *Administrar salas* (datos, horario semanal, equipos y su estado) y *Usuarios* (cambiar rol).
+
+Decisiones de la UI:
+
+- Las horas se capturan y muestran en la **zona horaria de la sala**, no en la del navegador, porque es la zona en la que el servidor valida el horario de operación. La conversión usa `Intl` (probada con horario de verano).
+- Las reglas de negocio las decide el servidor; la UI solo muestra sus mensajes (409 solapamiento, 422 reglas), así no hay dos fuentes de verdad.
+- En desarrollo Vite hace proxy de `/api` al puerto 3000. Token JWT en `localStorage`; un 401 cierra la sesión.
+
 ## API
 
 | Método | Ruta | Acceso |

@@ -30,6 +30,15 @@ Formato por entrada: **Prompt** → **Qué generó** → **Qué corregí/acepté
 - **Verificación crítica:** para comprobar que el test de concurrencia realmente detecta el problema, quité temporalmente el candado: el test falló (timeouts de SQLite y 500). Restauré el archivo y volvió a pasar.
 - **Error propio:** al restaurar el archivo después de esa prueba lo leí con la codificación equivocada y corrompí los acentos; lo detecté en `git diff` y lo recuperé desde el commit.
 
+## 7. Interfaz (feat/ui)
+- **Prompt:** construir la UI en React/Vite con login, salas, reserva con disponibilidad, mis reservas y administración, con commits por pantalla y verificación en el navegador.
+- **Decisiones mías:**
+  - Horas en la zona de la sala y no en la del navegador; escribí `zonedToUtc` con `Intl` y la verifiqué con casos de horario de verano (NY marzo/noviembre, Kolkata) en un script aparte antes de confiar en ella.
+  - La UI no replica reglas de negocio: muestra los errores del servidor.
+  - Sin librerías de UI/router para mantenerla pequeña y explicable.
+- **Corrección durante el desarrollo:** el compilador rechazó las *parameter properties* (`erasableSyntaxOnly` de la plantilla de Vite); las cambié por campos normales.
+- **Verificación:** probé en el navegador el flujo real (login, reservar, solapamiento 409, error 422 al editar, edición válida, guardado de horario).
+
 ## 1. Definición del enfoque
 - **Prompt:** revisar el PDF de la prueba y definir forma de trabajo y herramientas.
 - **Generó:** propuesta de stack, flujo de ramas/PRs, reglas de negocio y edge cases.
