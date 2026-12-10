@@ -614,6 +614,21 @@ td {
   gap: 0.25rem 1rem;
   margin: 0;
 }
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 0.75rem;
+  align-items: end;
+}
+.filters-clear {
+  display: flex;
+  align-items: end;
+  padding-bottom: 0.1rem;
+}
+.result-count {
+  margin: 0;
+  font-size: 0.85rem;
+}
 .eq-details dt {
   color: var(--muted);
 }

@@ -40,6 +40,7 @@ export interface Reservation {
   endAt: string;
   status: 'ACTIVE' | 'CANCELLED';
   notes: string | null;
+  createdAt: string;
   room?: { id: number; name: string; timezone: string };
   equipment?: { id: number; name: string } | null;
   user?: { id: number; name: string; email: string };
