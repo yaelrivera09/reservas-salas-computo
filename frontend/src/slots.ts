@@ -35,10 +35,10 @@ export function overlaps(a: Interval, b: Interval): boolean {
 }
 
 /** Recorta los bloques a [from, to] y descarta los que quedan fuera. */
-export function clip(blocks: Interval[], from: number, to: number): Interval[] {
+export function clip<T extends Interval>(blocks: T[], from: number, to: number): T[] {
   return blocks
     .filter((b) => b.end > from && b.start < to)
-    .map((b) => ({ start: Math.max(b.start, from), end: Math.min(b.end, to) }));
+    .map((b) => ({ ...b, start: Math.max(b.start, from), end: Math.min(b.end, to) }));
 }
 
 /**

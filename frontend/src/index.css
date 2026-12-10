@@ -252,31 +252,116 @@ td {
   overflow-x: auto;
 }
 
-.timeline {
+.tl {
   position: relative;
-  height: 34px;
-  background: var(--free);
-  border-radius: 6px;
-  overflow: hidden;
+  display: grid;
+  gap: 6px;
+  padding-top: 30px;
 }
-.timeline .busy {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  background: var(--busy);
-  border-left: 1px solid var(--surface);
+.tl-row {
+  display: grid;
+  grid-template-columns: 5.5rem 1fr;
+  align-items: center;
+  gap: 0.5rem;
 }
-.timeline .pick {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  background: color-mix(in srgb, var(--primary) 55%, transparent);
-}
-.scale {
-  display: flex;
-  justify-content: space-between;
+.tl-name {
   font-size: 0.78rem;
   color: var(--muted);
+}
+.tl-track {
+  position: relative;
+  height: 28px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+}
+.tl-track.free {
+  background: var(--free);
+  border-color: transparent;
+}
+.tl-block {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 3px;
+  cursor: default;
+}
+.tl-block.busy {
+  background: var(--busy);
+  border-left: 1px solid var(--surface);
+  border-right: 1px solid var(--surface);
+}
+.tl-block.pick {
+  background: color-mix(in srgb, var(--primary) 65%, transparent);
+  border-radius: 5px;
+}
+.tl-block.pick.bad {
+  background: repeating-linear-gradient(45deg, var(--danger) 0 6px, transparent 6px 12px);
+  border: 1px solid var(--danger);
+}
+.tl-ticks {
+  position: relative;
+  height: 1.1rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.tl-ticks span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+.tl-tipzone {
+  position: absolute;
+  top: 0;
+  left: 6rem; /* mismo ancho que la columna de rótulos + su separación */
+  right: 0;
+  height: 0;
+}
+.tl-tip {
+  position: absolute;
+  top: 0;
+  padding: 0.15rem 0.5rem;
+  border-radius: 6px;
+  background: var(--text);
+  color: var(--bg);
+  font-size: 0.8rem;
+  white-space: nowrap;
+  pointer-events: none;
+  transition: opacity 0.1s;
+  z-index: 2;
+}
+.tl-note {
+  font-size: 0.9rem;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  z-index: 10;
+}
+.modal {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 1.1rem 1.25rem;
+  width: 100%;
+  max-width: 440px;
+  display: grid;
+  gap: 0.75rem;
+}
+.modal dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.35rem 1rem;
+  margin: 0;
+}
+.modal dt {
+  color: var(--muted);
+}
+.modal dd {
+  margin: 0;
 }
 .legend span::before {
   content: '';
