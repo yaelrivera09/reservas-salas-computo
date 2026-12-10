@@ -36,7 +36,23 @@ export function useLoad<T>(fn: () => Promise<T>, deps: unknown[]) {
 }
 
 /** Diálogo modal accesible: se cierra con Escape o con el botón; el foco inicia en el botón principal. */
-export function Modal({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
+const TONE_ICON = { ok: '✓', error: '!', warn: '?', info: 'i' } as const;
+
+/**
+ * `tone` colorea el borde y muestra un icono: ok (verde), error (rojo), warn (ámbar) o info.
+ * Un diálogo de error se anuncia como `alertdialog` para lectores de pantalla.
+ */
+export function Modal({
+  title,
+  tone,
+  children,
+  onClose,
+}: {
+  title: string;
+  tone?: keyof typeof TONE_ICON;
+  children: ReactNode;
+  onClose: () => void;
+}) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
@@ -45,8 +61,21 @@ export function Modal({ title, children, onClose }: { title: string; children: R
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" onClick={(e) => e.stopPropagation()}>
-        <h2 id="modal-title">{title}</h2>
+      <div
+        className={tone ? `modal ${tone}` : 'modal'}
+        role={tone === 'error' ? 'alertdialog' : 'dialog'}
+        aria-modal="true"
+        aria-labelledby="modal-title"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="modal-head">
+          {tone && (
+            <span className="modal-icon" aria-hidden="true">
+              {TONE_ICON[tone]}
+            </span>
+          )}
+          <h2 id="modal-title">{title}</h2>
+        </div>
         {children}
       </div>
     </div>

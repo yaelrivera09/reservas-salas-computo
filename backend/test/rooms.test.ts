@@ -88,14 +88,77 @@ describe('actualizar y borrar salas', () => {
     expect(res.status).toBe(409);
   });
 
-  it('borra una sala vacía (204) pero no una con equipos (409)', async () => {
+  it('borra una sala vacía e informa qué se eliminó', async () => {
     const vacia = await prisma.room.create({ data: { name: 'Vacía', capacity: 5 } });
-    expect((await request(app).delete(`/api/rooms/${vacia.id}`).set(admin.auth)).status).toBe(204);
+    const res = await request(app).delete(`/api/rooms/${vacia.id}`).set(admin.auth);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ id: vacia.id, name: 'Vacía', equipmentDeleted: 0 });
+    expect(await prisma.room.count()).toBe(0);
+  });
 
-    const conEquipo = await prisma.room.create({
-      data: { name: 'Con equipo', capacity: 5, equipment: { create: { name: 'PC-1', type: 'PC' } } },
+  it('una sala sin reservas se borra junto con sus equipos y su horario', async () => {
+    const room = await prisma.room.create({
+      data: {
+        name: 'Con equipos',
+        capacity: 5,
+        equipment: { create: [{ name: 'PC-1', type: 'PC' }, { name: 'PC-2', type: 'PC' }] },
+        operatingHours: { create: [{ dayOfWeek: 1, openTime: '08:00', closeTime: '20:00' }] },
+      },
     });
-    expect((await request(app).delete(`/api/rooms/${conEquipo.id}`).set(admin.auth)).status).toBe(409);
+    const res = await request(app).delete(`/api/rooms/${room.id}`).set(admin.auth);
+    expect(res.status).toBe(200);
+    expect(res.body.equipmentDeleted).toBe(2);
+    expect(await prisma.equipment.count()).toBe(0);
+    expect(await prisma.operatingHour.count()).toBe(0);
+  });
+
+  it('una sala con reservas no se borra (409) y el error trae cuántas tiene', async () => {
+    const room = await prisma.room.create({
+      data: { name: 'Ocupada', capacity: 5, equipment: { create: { name: 'PC-1', type: 'PC' } } },
+    });
+    const future = new Date(Date.now() + 2 * 24 * 3600 * 1000);
+    const base = { userId: user.user.id, roomId: room.id };
+    await prisma.reservation.create({ data: { ...base, startAt: future, endAt: new Date(future.getTime() + 3600_000) } });
+    await prisma.reservation.create({
+      data: { ...base, startAt: new Date('2020-01-01T10:00:00Z'), endAt: new Date('2020-01-01T11:00:00Z') },
+    });
+
+    const res = await request(app).delete(`/api/rooms/${room.id}`).set(admin.auth);
+    expect(res.status).toBe(409);
+    expect(res.body.details).toEqual({ reservations: 2, active: 1 });
+    // No se borró nada: ni la sala ni su equipo.
+    expect(await prisma.room.count()).toBe(1);
+    expect(await prisma.equipment.count()).toBe(1);
+  });
+
+  it('el historial también bloquea: solo reservas canceladas o pasadas (activas = 0)', async () => {
+    const room = await prisma.room.create({ data: { name: 'Historial', capacity: 5 } });
+    await prisma.reservation.create({
+      data: {
+        userId: user.user.id,
+        roomId: room.id,
+        status: 'CANCELLED',
+        startAt: new Date(Date.now() + 86400_000),
+        endAt: new Date(Date.now() + 90000_000),
+      },
+    });
+    const res = await request(app).delete(`/api/rooms/${room.id}`).set(admin.auth);
+    expect(res.status).toBe(409);
+    expect(res.body.details).toEqual({ reservations: 1, active: 0 });
+  });
+
+  it('desactivar es la salida para una sala con reservas', async () => {
+    const room = await prisma.room.create({ data: { name: 'Se desactiva', capacity: 5 } });
+    await prisma.reservation.create({
+      data: { userId: user.user.id, roomId: room.id, startAt: new Date(Date.now() + 86400_000), endAt: new Date(Date.now() + 90000_000) },
+    });
+    const res = await request(app).patch(`/api/rooms/${room.id}`).set(admin.auth).send({ active: false });
+    expect(res.status).toBe(200);
+    expect(res.body.active).toBe(false);
+  });
+
+  it('borrar una sala inexistente da 404', async () => {
+    expect((await request(app).delete('/api/rooms/9999').set(admin.auth)).status).toBe(404);
   });
 
   it('un USER no puede borrar ni editar (403)', async () => {

@@ -332,6 +332,35 @@ td {
   font-size: 0.9rem;
 }
 
+.datefield {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+.datefield > input[type='text'] {
+  flex: 1 1 8.5rem;
+  min-width: 0;
+}
+.datefield-native {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.datefield-error {
+  flex-basis: 100%;
+  font-size: 0.8rem;
+  color: var(--danger);
+}
+.datefield input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -350,6 +379,50 @@ td {
   max-width: 440px;
   display: grid;
   gap: 0.75rem;
+}
+.modal-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.modal-head h2 {
+  margin: 0;
+}
+.modal-icon {
+  flex: none;
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 1.3rem;
+  color: var(--surface);
+  background: var(--muted);
+}
+.modal.error {
+  border-color: var(--danger);
+  border-width: 2px;
+}
+.modal.error .modal-icon {
+  background: var(--danger);
+}
+.modal.ok {
+  border-color: var(--ok);
+  border-width: 2px;
+}
+.modal.ok .modal-icon {
+  background: var(--ok);
+}
+.modal.warn {
+  border-color: #d19a1e;
+  border-width: 2px;
+}
+.modal.warn .modal-icon {
+  background: #d19a1e;
+}
+.modal p {
+  margin: 0;
 }
 .modal dl {
   display: grid;

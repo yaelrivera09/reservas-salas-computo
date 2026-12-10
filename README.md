@@ -110,7 +110,7 @@ Autenticación con `Authorization: Bearer <token>` (JWT, 8 h). Todas las rutas, 
 | PATCH | `/api/users/:id/role` | `ADMIN` (no puede quitarse su propio rol) |
 | GET | `/api/rooms`, `/api/rooms/:id` | Autenticado (USER solo ve salas activas) |
 | POST | `/api/rooms` | `ADMIN`. Acepta `operatingHours` y `equipment` opcionales: sala, horario y equipos se crean juntos o no se crea nada |
-| PATCH / DELETE | `/api/rooms/:id` | `ADMIN` (DELETE solo si no tiene equipos ni reservas) |
+| PATCH / DELETE | `/api/rooms/:id` | `ADMIN`. DELETE: con reservas (incluido historial) responde `409` con `{ reservations, active }`; sin reservas borra la sala junto con sus equipos y horario |
 | PUT | `/api/rooms/:id/hours` | `ADMIN` (reemplaza el horario semanal; días omitidos = cerrado) |
 | GET | `/api/rooms/:id/availability?from&to` | Autenticado. Horarios ocupados sin datos personales, máx. 31 días |
 | GET | `/api/rooms/:roomId/equipment`, `/api/equipment/:id` | Autenticado (USER no ve equipos `RETIRED`) |
@@ -160,6 +160,8 @@ Pantalla *Reservar*:
 - Al pasar el cursor (o enfocar con teclado) sobre un bloque se ve su horario; debajo hay también la lista en texto para pantallas táctiles.
 - Al reservar aparece un **resumen** de la reserva y la barra se actualiza al instante.
 - La sala y la fecha elegidas se recuerdan al cambiar de pestaña.
+- Las fechas se escriben y se muestran en **DD/MM/AAAA** con un campo propio (máscara que inserta las diagonales, valida fechas reales como 31/02 o años bisiestos, y un botón de calendario), porque el `<input type="date">` nativo cambia de formato según el navegador.
+- Al **borrar una sala** se pide confirmación; si tiene reservas aparece una alerta roja que explica cuántas tiene y ofrece desactivarla en lugar de borrarla, y si se borra aparece una alerta verde con lo eliminado (sala, equipos y horario).
 - Al **crear una sala** (administración) se define de una vez el horario semanal y el número de equipos, con una cuadrícula verde/roja para marcar cuáles no están disponibles.
 
 ## Pruebas

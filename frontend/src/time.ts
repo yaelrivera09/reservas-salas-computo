@@ -1,3 +1,5 @@
+import { isoToDisplay } from './dates';
+
 // Todas las horas se muestran y capturan en la zona horaria de la SALA (no en la del navegador),
 // que es la misma en la que el servidor valida el horario de operación.
 
@@ -37,10 +39,9 @@ export function fmtTime(iso: string, tz: string) {
   );
 }
 
+/** Fecha local del instante, en formato DD/MM/AAAA. */
 export function fmtDate(iso: string, tz: string) {
-  return new Intl.DateTimeFormat('es-MX', { timeZone: tz, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }).format(
-    new Date(iso),
-  );
+  return isoToDisplay(localDate(iso, tz));
 }
 
 /** Fecha local YYYY-MM-DD de un instante en la zona `tz`. */
