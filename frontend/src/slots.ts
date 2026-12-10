@@ -61,6 +61,46 @@ export function firstFreeSlot(from: number, to: number, busy: Interval[], len = 
   return fit(to);
 }
 
+export interface EquipmentLite {
+  id: number;
+  name: string;
+  status: string;
+}
+export interface EquipmentBusy extends Interval {
+  equipmentId: number | null;
+}
+export interface Unavailable {
+  id: number;
+  name: string;
+  reason: 'maintenance' | 'reserved';
+  interval?: Interval;
+}
+
+/**
+ * Equipos que NO estarán disponibles para quien reserve la sala completa en `sel`:
+ * los que están en mantenimiento y los que otra persona tiene apartados en ese horario.
+ * (Los dados de baja no cuentan: ya no forman parte de la sala.)
+ */
+export function unavailableEquipment(equipment: EquipmentLite[], busy: EquipmentBusy[], sel: Interval): Unavailable[] {
+  const out: Unavailable[] = [];
+  for (const e of equipment) {
+    if (e.status === 'RETIRED') continue;
+    if (e.status === 'MAINTENANCE') {
+      out.push({ id: e.id, name: e.name, reason: 'maintenance' });
+      continue;
+    }
+    const clash = busy.find((b) => b.equipmentId === e.id && overlaps(sel, b));
+    if (clash) out.push({ id: e.id, name: e.name, reason: 'reserved', interval: { start: clash.start, end: clash.end } });
+  }
+  return out;
+}
+
+export function describeUnavailable(u: Unavailable): string {
+  return u.reason === 'maintenance'
+    ? `${u.name} · en mantenimiento`
+    : `${u.name} · reservado ${hhmm(u.interval!.start)} – ${hhmm(u.interval!.end)}`;
+}
+
 /** Motivo por el que la selección no es válida, o null si lo es. */
 export function selectionError(sel: Interval, from: number, to: number, busy: Interval[]): string | null {
   if (sel.end <= sel.start) return 'El fin debe ser posterior al inicio.';

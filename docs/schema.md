@@ -74,8 +74,10 @@ erDiagram
 
 - **Sala completa vs. equipo:** `equipmentId` nulo reserva toda la sala; con valor reserva solo ese equipo. `roomId` se guarda siempre, lo que simplifica consultar la ocupación de una sala.
 - **Regla de solapamiento:** dos reservas `ACTIVE` chocan si `a.startAt < b.endAt AND a.endAt > b.startAt` (intervalos semiabiertos `[inicio, fin)`; 10–11 y 11–12 no chocan) y además:
-  - la nueva es de sala completa y existe cualquier reserva activa en esa sala, o
-  - la nueva es de un equipo y existe una de sala completa o del mismo equipo.
+  - la nueva es de sala completa y existe otra **de sala completa** (las reservas de equipos no la bloquean: esos equipos simplemente no estarán disponibles para quien reserva la sala), o
+  - la nueva es de un equipo y existe una de sala completa o del mismo equipo (con la sala reservada no se puede apartar ningún equipo).
+
+  La regla es asimétrica a propósito y se aplica igual al editar una reserva.
 - **SQLite sin exclusion constraint:** la validación se hace en código dentro de una transacción. SQLite serializa las escrituras, lo que evita la condición de carrera entre dos reservas simultáneas. En PostgreSQL se reforzaría con `EXCLUDE USING gist` sobre `tstzrange`.
 - **Fechas en UTC:** `startAt`/`endAt` se guardan en UTC. Los horarios de operación son hora local de la sala (`Room.timezone`), por lo que al validar se convierte la reserva a esa zona (incluye cambios de horario de verano).
 - **Cancelación lógica:** cancelar cambia `status` a `CANCELLED` y registra `cancelledAt`; se conserva el historial y el slot queda libre.

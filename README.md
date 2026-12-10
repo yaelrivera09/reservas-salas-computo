@@ -86,7 +86,7 @@ Cinco tablas (`User`, `Room`, `Equipment`, `OperatingHour`, `Reservation`) con d
 | --- | --- |
 | **SQLite + Prisma** | Cero instalación para quien evalúe; Prisma da tipado, migraciones y transacciones. El costo es que SQLite no tiene *exclusion constraints* (ver abajo). |
 | **Intervalos `[inicio, fin)`** | Dos reservas contiguas (10–12 y 12–13) no chocan; es la convención estándar y evita falsos conflictos. |
-| **Sala completa y equipo en la misma tabla** (`equipmentId` nulo = sala completa) | Un solo modelo y una sola consulta de solapamiento; una sala completa bloquea sus equipos y viceversa. |
+| **Sala completa y equipo en la misma tabla** (`equipmentId` nulo = sala completa) | Un solo modelo y una sola consulta de solapamiento. La regla es asimétrica: mientras la sala completa está reservada no se puede apartar ningún equipo, pero la sala completa sí se puede reservar aunque haya equipos apartados (esos equipos no estarán disponibles para quien la reserva y la interfaz se lo avisa). |
 | **Fechas en UTC, horario en la zona de la sala** | Cada sala tiene su `timezone` IANA y el horario de apertura se evalúa en hora local con `Intl`, incluyendo horario de verano. La UI muestra también la hora de la sala, no la del navegador. |
 | **Validar y escribir bajo un candado en proceso + transacción** | Evita que dos peticiones simultáneas pasen la validación a la vez. Un test lo demuestra (y falla si se quita el candado). |
 | **Cancelación lógica** | Se conserva el historial; las canceladas no ocupan horario. No se borran salas/equipos con reservas: se desactivan o se dan de baja. |
@@ -137,7 +137,7 @@ curl -s localhost:3000/api/reservations -H "Authorization: Bearer $TOKEN" -H 'Co
 - Fin posterior al inicio, no en el pasado, de 15 min a 4 h, con hasta 90 días de anticipación.
 - Sala activa; equipo de esa sala y `AVAILABLE`.
 - Dentro del horario de operación **en la zona de la sala**, el mismo día local. Se compara con segundos: terminar a las 20:00:30 con cierre a las 20:00 se rechaza.
-- **Solapamiento:** una reserva de sala completa choca con cualquier reserva activa de la sala; una de equipo, con la sala completa o con ese mismo equipo. Las canceladas no cuentan.
+- **Solapamiento:** una reserva de **sala completa** choca solo con otra de sala completa; una de **equipo** choca con la sala completa o con ese mismo equipo. Es decir: con la sala reservada no se puede apartar ningún equipo, pero si un equipo ya estaba apartado la sala sí se puede reservar (ese equipo no estará disponible para quien la reserva). Las canceladas no cuentan. Se aplica igual al editar una reserva.
 - **Editar** una reserva no choca consigo misma; no se edita una reserva ya iniciada, cancelada o cuyo equipo pasó a mantenimiento.
 - **Cancelar** dos veces o una reserva ya finalizada devuelve `409`.
 - Un equipo no puede pasar a mantenimiento/baja con reservas futuras activas; una sala o equipo con historial no se borra.
@@ -156,7 +156,9 @@ Pantalla *Reservar*:
 
 - Por defecto propone **hoy** (si aún quedan horarios) y siempre el **hueco libre más cercano**: la apertura o, si es hoy, la próxima franja de 15 min. Mientras no se toquen las horas, la propuesta se recalcula sola al cambiar sala, fecha o equipo, y tras reservar salta al siguiente hueco.
 - La barra de disponibilidad muestra **solo desde la hora actual en adelante** cuando la fecha es hoy.
-- Dos pistas, **Ocupado** y **Tu selección**, para que nunca se tapen entre sí; una selección que choca se marca con trama roja y bloquea el botón.
+- **Una barra por la sala completa y una por cada equipo**, más una pista aparte con **Tu selección**, para que nunca se tapen entre sí. En la barra de un equipo se ve lo que lo bloquea (sus reservas y las de la sala completa) y, si está en mantenimiento, la barra va rayada todo el día. En la barra de la sala completa, los equipos apartados aparecen en ámbar como aviso: no impiden reservarla. Pulsar el nombre de una fila elige esa sala o equipo.
+- Al reservar la sala completa se avisa qué equipos **no estarán disponibles** en ese horario (reservados por otras personas o en mantenimiento), antes de reservar y de nuevo en el resumen.
+- Una selección que choca se marca con trama roja y bloquea el botón; si se intenta apartar un equipo con la sala completa reservada, el mensaje lo dice con claridad.
 - Al pasar el cursor (o enfocar con teclado) sobre un bloque se ve su horario; debajo hay también la lista en texto para pantallas táctiles.
 - Al reservar aparece un **resumen** de la reserva y la barra se actualiza al instante.
 - La sala y la fecha elegidas se recuerdan al cambiar de pestaña.

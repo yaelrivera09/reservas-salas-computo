@@ -10,6 +10,8 @@
   --ok: #1b7f4a;
   --busy: #e5a4a4;
   --free: #cfe8d7;
+  --warn: #9a6b00;
+  --info: #f0c35a;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: var(--text);
   background: var(--bg);
@@ -29,6 +31,8 @@
     --ok: #5fd08f;
     --busy: #7a3b3b;
     --free: #29493a;
+    --warn: #f0c35a;
+    --info: #9b7a1f;
   }
 }
 
@@ -219,6 +223,14 @@ button:focus-visible {
   background: color-mix(in srgb, var(--ok) 14%, transparent);
   border: 1px solid var(--ok);
 }
+.alert-warn {
+  background: color-mix(in srgb, var(--warn) 14%, transparent);
+  border: 1px solid var(--warn);
+}
+.alert ul {
+  margin: 0.3rem 0 0;
+  padding-left: 1.2rem;
+}
 
 .badge {
   display: inline-block;
@@ -258,15 +270,51 @@ td {
   gap: 6px;
   padding-top: 30px;
 }
+.tl {
+  --tl-label: 7rem;
+}
 .tl-row {
   display: grid;
-  grid-template-columns: 5.5rem 1fr;
+  grid-template-columns: var(--tl-label) 1fr;
   align-items: center;
   gap: 0.5rem;
 }
 .tl-name {
   font-size: 0.78rem;
   color: var(--muted);
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tl-rows {
+  display: grid;
+  gap: 5px;
+  max-height: 17rem; /* con muchos equipos las filas se desplazan en lugar de alargar la página */
+  overflow-y: auto;
+  padding-right: 2px;
+}
+.tl-pick-row {
+  background: none;
+  border: 0;
+  padding: 0.1rem 0.25rem;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+.tl-pick-row:hover {
+  background: var(--bg);
+  color: var(--text);
+}
+.tl-row.active .tl-pick-row {
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+.tl-row.active .tl-track {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
 }
 .tl-track {
   position: relative;
@@ -290,6 +338,16 @@ td {
   border-left: 1px solid var(--surface);
   border-right: 1px solid var(--surface);
 }
+.tl-block.info {
+  background: var(--info);
+  border-left: 1px solid var(--surface);
+  border-right: 1px solid var(--surface);
+}
+.tl-block.off {
+  background: repeating-linear-gradient(135deg, var(--muted) 0 5px, transparent 5px 10px);
+  opacity: 0.55;
+  border: 1px dashed var(--muted);
+}
 .tl-block.pick {
   background: color-mix(in srgb, var(--primary) 65%, transparent);
   border-radius: 5px;
@@ -311,7 +369,7 @@ td {
 .tl-tipzone {
   position: absolute;
   top: 0;
-  left: 6rem; /* mismo ancho que la columna de rótulos + su separación */
+  left: calc(var(--tl-label) + 0.5rem); /* ancho de la columna de rótulos + su separación */
   right: 0;
   height: 0;
 }
