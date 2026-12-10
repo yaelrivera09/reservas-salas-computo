@@ -52,7 +52,16 @@ Formato por entrada: **Prompt** → **Qué generó** → **Qué corregí/acepté
 - **Generó:** propuesta de stack, flujo de ramas/PRs, reglas de negocio y edge cases.
 - **Decisión:** stack acotado a Express + Prisma + SQLite + React/Vite; SQLite no tiene exclusion constraint, así que el solapamiento se valida en transacción.
 
-<<<<<<< HEAD
+## 13. Alertas únicas, barra única y matriz de equipos (feat/alertas-modales)
+- **Pedido:** que todas las alertas sean como la de «borrar sala» (también las del diagrama: 401, 400, 422, 409), botón «Desactivar sala» junto a «Borrar sala», una sola barra de disponibilidad según lo elegido, y los equipos como matriz de recuadros con acciones al pulsar.
+- **Decisiones mías:**
+  - En lugar de ir pantalla por pantalla con modales sueltos, un **proveedor único de alertas** (`notify`): `ok`, `error`, `confirm` y `show` con acciones extra. Así el estilo no puede divergir y el título de un error sale del código HTTP, como en el diagrama.
+  - Los avisos **en vivo** al ajustar el horario (p. ej. «se solapa») los dejé en línea: abrir un modal por cada cambio de hora estorbaría. Lo dejo explícito porque el pedido decía "todas".
+  - Reemplacé los `window.confirm` nativos (cancelar reserva, borrar equipo) por la confirmación propia, que además se puede probar en el navegador.
+  - La matriz es un componente compartido: informativa para usuarios y con acciones para el administrador; el gris rayado marca los equipos de baja.
+- **Tropiezo repetido:** el servidor de desarrollo (en una carpeta de OneDrive) volvió a servir módulos viejos tras ediciones consecutivas ("EquipmentMatrix is not defined"), aunque el código y el build estaban bien. Lo reconocí por el patrón anterior, reinicié el servidor y se resolvió; no cambié código por ese error.
+- **Verificado en el navegador:** matriz de equipos, menú de acciones, poner en mantenimiento (con alerta de éxito), botón Desactivar sala y barra única. Revertí el equipo de prueba por API.
+
 ## 12. Diagrama de flujo (docs/diagrama)
 - **Qué hizo la IA:** a partir de la lógica ya implementada en `POST /api/reservations` propuso el orden de las validaciones (sesión, formato, fechas, sala/equipo, horario, solapamiento) con su código de error, y un boceto de referencia para guiar el dibujo.
 - **Qué hizo la persona:** dibujó el diagrama a mano ([docs/diagrama-flujo.png](diagrama-flujo.png)). El dibujo es suyo; la IA no lo generó.
@@ -68,8 +77,6 @@ Formato por entrada: **Prompt** → **Qué generó** → **Qué corregí/acepté
   - Las filas se desplazan dentro de un contenedor para que una sala con muchos equipos no alargue la página.
 - **Verificado en el navegador** con un escenario armado por API (dos equipos reservados con horarios distintos y uno en mantenimiento): barras por equipo, aviso de no disponibles, reserva de la sala completa con resumen y rechazo al apartar un equipo dentro de la sala reservada. Después cancelé mis reservas de prueba y restauré el equipo.
 
-=======
->>>>>>> origin/main
 ## 10. Revisión funcional: fecha y borrado de salas (feat/fecha-y-borrado-salas)
 - **Pedido:** fecha de la reserva en DD/MM/AAAA; alerta más visual al borrar una sala con reservas y otra distinta cuando sí se borró.
 - **Decisiones mías:**

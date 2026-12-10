@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { api, type Busy, type Equipment, type Reservation, type Room } from '../api';
+import { api, ApiError, type Busy, type Equipment, type Reservation, type Room } from '../api';
 import Timeline, { type Block, type Row } from '../components/Timeline';
-import { Alert, errorText, Field, Modal, useLoad } from '../components/ui';
+import { useNotify } from '../components/notify';
+import { Alert, Field, Modal, useLoad } from '../components/ui';
 import {
   clip,
   describeUnavailable,
@@ -114,12 +115,11 @@ function BookForm({
   // Mientras el usuario no toque las horas, se propone siempre el hueco libre más cercano.
   const [touched, setTouched] = useState(false);
   const [notes, setNotes] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const notify = useNotify();
   const [submitting, setSubmitting] = useState(false);
   const [created, setCreated] = useState<{ r: Reservation; unavailable: string[] } | null>(null);
 
   const { data: equipment } = useLoad(() => api<Equipment[]>(`/rooms/${room.id}/equipment`), [room.id]);
-  const bookable = equipment?.filter((e) => e.status === 'AVAILABLE') ?? [];
 
   const from0 = zonedToUtc(date, '00:00', tz).toISOString();
   const to0 = zonedToUtc(addDays(date, 1), '00:00', tz).toISOString();
@@ -208,7 +208,6 @@ function BookForm({
     e.preventDefault();
     if (!canSubmit) return;
     setSubmitting(true);
-    setError(null);
     try {
       const r = await api<Reservation>('/reservations', {
         method: 'POST',
@@ -230,14 +229,28 @@ function BookForm({
       setAvailability((prev) => (prev ? { ...prev, busy: [...prev.busy, { equipmentId: r.equipmentId, startAt: r.startAt, endAt: r.endAt }] } : prev));
       setTouched(false); // ...y la nueva propuesta salta al siguiente hueco libre.
     } catch (err) {
-      setError(errorText(err));
+      const d = err instanceof ApiError && err.status === 409 ? (err.details as { startAt?: string; endAt?: string; equipmentId?: number | null } | undefined) : undefined;
+      if (d?.startAt && d.endAt) {
+        // Solapamiento (409 del diagrama de flujo): se indica con qué reserva choca, en hora de la sala.
+        void notify.error(err, {
+          title: 'Horario ya ocupado',
+          body: (
+            <p>
+              Ese horario se cruza con una reserva de <strong>{eqName(d.equipmentId ?? null)}</strong> de {fmtTime(d.startAt, tz)} a {fmtTime(d.endAt, tz)}.
+              Elige otro horario.
+            </p>
+          ),
+        });
+      } else {
+        void notify.error(err, { title: 'No se pudo crear la reserva' });
+      }
     } finally {
       setSubmitting(false);
       reload(); // confirma contra el servidor (también si alguien más reservó en el entretiempo)
     }
   }
 
-  // Una barra para la sala completa y una por cada equipo.
+  // Barra de lo elegido: sala completa (con los equipos apartados como aviso) o el equipo.
   const rows = useMemo<Row[]>(() => {
     if (!windowOpen) return [];
     const wholeRoom = intervals.filter((b) => b.equipmentId == null);
@@ -247,7 +260,6 @@ function BookForm({
       key: 'room',
       name: 'Sala completa',
       active: equipmentId === '',
-      onSelect: () => pickTarget(''),
       blocks: clip<Block>(
         [
           ...wholeRoom.map((b) => ({ ...b, kind: 'busy' as const, label: `${range(b)} · Sala completa reservada` })),
@@ -262,7 +274,6 @@ function BookForm({
       key: `e${e.id}`,
       name: e.name,
       active: String(e.id) === equipmentId,
-      onSelect: e.status === 'AVAILABLE' ? () => pickTarget(String(e.id)) : undefined,
       blocks:
         e.status === 'MAINTENANCE'
           ? [{ start: from!, end: close!, kind: 'off', label: `${e.name} · No disponible: en mantenimiento` }]
@@ -274,8 +285,9 @@ function BookForm({
               close!,
             ),
     }));
-    return [roomRow, ...equipmentRows];
-  },[windowOpen, intervals, targets, equipment, equipmentId, from, close]);
+    // Solo se muestra la barra de lo que se eligió (la sala completa o ese equipo).
+    return [roomRow, ...equipmentRows].filter((r) => r.active);
+  }, [windowOpen, intervals, targets, equipment, equipmentId, from, close]);
 
   const maintenanceNames = targets.filter((e) => e.status === 'MAINTENANCE').map((e) => e.name);
   const selectionBlock =
@@ -298,9 +310,10 @@ function BookForm({
           <Field label="Qué reservar">
             <select value={equipmentId} onChange={(e) => pickTarget(e.target.value)}>
               <option value="">Sala completa</option>
-              {bookable.map((eq) => (
-                <option key={eq.id} value={eq.id}>
+              {targets.map((eq) => (
+                <option key={eq.id} value={eq.id} disabled={eq.status !== 'AVAILABLE'}>
                   {eq.name}
+                  {eq.status === 'MAINTENANCE' ? ' (mantenimiento)' : ''}
                 </option>
               ))}
             </select>
@@ -361,7 +374,6 @@ function BookForm({
                 <span style={{ ['--c' as string]: 'var(--muted)' }}>Mantenimiento</span>
                 <span style={{ ['--c' as string]: 'var(--primary)' }}>Tu selección</span>
               </p>
-              <p className="muted tl-note">Pulsa el nombre de una fila para elegir esa sala o equipo.</p>
               {blocking.length > 0 && (
                 <ul className="tl-note">
                   {blocking.map((b, i) => (
@@ -388,7 +400,6 @@ function BookForm({
           </Alert>
         )}
         {selErr && freeSlot && <Alert>{selErr}</Alert>}
-        {error && <Alert>{error}</Alert>}
         <p className="muted">Las horas son en la zona horaria de la sala ({tz}). Duración de 15 min a 4 h.</p>
         <div>
           <button className="btn primary" disabled={!canSubmit}>

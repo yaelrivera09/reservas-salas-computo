@@ -17,14 +17,12 @@ export interface Row {
   name: string;
   blocks: Block[];
   active: boolean;
-  onSelect?: () => void;
 }
 
 /**
- * Barras de ocupación del día: una por la sala completa y una por cada equipo, para ver de un vistazo
- * qué hay libre. Arriba la escala y una pista aparte con la selección del usuario (azul, o roja con
- * trama si no es válida), así nada se tapa. Al pasar el cursor (o enfocar con teclado) un bloque
- * muestra su horario; al pulsar el nombre de una fila se elige esa sala o equipo.
+ * Barra de ocupación del día de lo que se eligió (la sala completa o un equipo). Arriba la escala y
+ * una pista aparte con la selección del usuario (azul, o roja con trama si no es válida), así nada
+ * se tapa. Al pasar el cursor (o enfocar con teclado) un bloque muestra su horario.
  */
 export default function Timeline({
   from,
@@ -114,16 +112,9 @@ export default function Timeline({
       <div className="tl-rows">
         {rows.map((r) => (
           <div key={r.key} className={r.active ? 'tl-row active' : 'tl-row'}>
-            <button
-              type="button"
-              className="tl-name tl-pick-row"
-              aria-pressed={r.active}
-              disabled={!r.onSelect}
-              title={r.onSelect ? `Reservar: ${r.name}` : `${r.name} no se puede reservar`}
-              onClick={r.onSelect}
-            >
+            <span className="tl-name tl-rowname" title={r.name}>
               {r.name}
-            </button>
+            </span>
             <div className="tl-track free" role="group" aria-label={`Disponibilidad de ${r.name}`}>
               {r.blocks.map((b, i) => (
                 <div key={i} className={`tl-block ${b.kind}`} style={style(b)} {...hover(b, b.label)} />
