@@ -95,7 +95,7 @@ Cinco tablas (`User`, `Room`, `Equipment`, `OperatingHour`, `Reservation`) con d
 | **`404` en reservas ajenas** | No se revela que existen. El `409` por solapamiento devuelve solo el rango en conflicto, sin datos de otros usuarios. |
 | **Códigos HTTP con significado** | `400` formato · `422` regla de negocio · `409` conflicto de estado · `404` no existe · `403` sin permiso · `401` sin sesión. |
 | **Validación con Zod** | Un único lugar por endpoint para forma y tipos; errores de campo legibles. |
-| **La UI no duplica reglas** | Muestra los errores del servidor; así hay una sola fuente de verdad. |
+| **El servidor decide; la UI solo ayuda** | La UI hace comprobaciones ligeras (solapamiento, ventana horaria) para no proponer ni enviar lo que se sabe inválido, pero la autoridad es el servidor y se muestran sus errores. |
 
 ## API
 
@@ -150,7 +150,17 @@ React + Vite, sin librerías de UI ni router (para mantenerla ligera y explicabl
 - **Todos:** *Salas* (horario y equipos), *Reservar* (sala completa o un equipo, con línea de tiempo de ocupación del día) y *Mis reservas* (editar horario, cancelar).
 - **ADMIN:** *Todas las reservas*, *Administrar salas* (datos, horario semanal, equipos y su estado) y *Usuarios* (cambiar rol).
 
-Token JWT en `localStorage`; un `401` cierra la sesión. Tema claro/oscuro según el sistema.
+Token JWT en `localStorage`; un `401` cierra la sesión. Tema claro/oscuro según el sistema. Al iniciar sesión siempre se abre *Salas*, también si se cambia de usuario.
+
+Pantalla *Reservar*:
+
+- Por defecto propone **hoy** (si aún quedan horarios) y siempre el **hueco libre más cercano**: la apertura o, si es hoy, la próxima franja de 15 min. Mientras no se toquen las horas, la propuesta se recalcula sola al cambiar sala, fecha o equipo, y tras reservar salta al siguiente hueco.
+- La barra de disponibilidad muestra **solo desde la hora actual en adelante** cuando la fecha es hoy.
+- Dos pistas, **Ocupado** y **Tu selección**, para que nunca se tapen entre sí; una selección que choca se marca con trama roja y bloquea el botón.
+- Al pasar el cursor (o enfocar con teclado) sobre un bloque se ve su horario; debajo hay también la lista en texto para pantallas táctiles.
+- Al reservar aparece un **resumen** de la reserva y la barra se actualiza al instante.
+- La sala y la fecha elegidas se recuerdan al cambiar de pestaña.
+- Al **crear una sala** (administración) se define de una vez el horario semanal y el número de equipos, con una cuadrícula verde/roja para marcar cuáles no están disponibles.
 
 ## Pruebas
 
@@ -158,7 +168,7 @@ Token JWT en `localStorage`; un `401` cierra la sesión. Tema claro/oscuro segú
 npm test
 ```
 
-Tests de integración del backend (Vitest + Supertest) sobre una BD SQLite aislada: autenticación y permisos, CRUD de salas/horarios/equipos, validación de reservas, solapamientos (incluidos contiguos y sala completa vs. equipo), edición y cancelación, zonas horarias y concurrencia. El frontend se verificó manualmente en el navegador; no tiene tests automáticos.
+Tests de integración del backend (Vitest + Supertest) sobre una BD SQLite aislada: autenticación y permisos, CRUD de salas/horarios/equipos, validación de reservas, solapamientos (incluidos contiguos y sala completa vs. equipo), edición y cancelación, zonas horarias y concurrencia. En el frontend, tests unitarios (Vitest) de la lógica pura de horarios (hueco libre más cercano, ventana desde la hora actual, validación de la selección, solapamientos) y de la conversión de zonas horarias con horario de verano. Las pantallas se verificaron manualmente en el navegador; no hay tests de componentes ni end-to-end.
 
 ## Cómo usé la IA
 
@@ -178,6 +188,6 @@ Usé Claude (Claude Code) como par de programación en todo el desarrollo, traba
 
 - **Concurrencia con varias instancias:** el candado es en proceso. Con más de una instancia del servidor habría que reforzarlo en BD; en PostgreSQL, con `EXCLUDE USING gist` sobre `tstzrange`.
 - **Horarios:** un solo bloque por día y sin cruce de medianoche; los horarios partidos (p. ej. cierre a mediodía) o festivos quedan fuera.
-- **Sin tests automáticos del frontend** y sin recuperación de contraseña ni verificación de correo.
+- **Sin tests de componentes ni end-to-end del frontend** (solo de la lógica pura) y sin recuperación de contraseña ni verificación de correo.
 - **Reservas recurrentes, notificaciones y reservar varios equipos a la vez** no están implementadas.
 - El token vive en `localStorage`; en producción convendría una cookie `HttpOnly` y HTTPS.
