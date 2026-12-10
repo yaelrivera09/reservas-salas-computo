@@ -52,7 +52,6 @@ Formato por entrada: **Prompt** → **Qué generó** → **Qué corregí/acepté
 - **Generó:** propuesta de stack, flujo de ramas/PRs, reglas de negocio y edge cases.
 - **Decisión:** stack acotado a Express + Prisma + SQLite + React/Vite; SQLite no tiene exclusion constraint, así que el solapamiento se valida en transacción.
 
-<<<<<<< HEAD
 ## 13. Alertas únicas, barra única y matriz de equipos (feat/alertas-modales)
 - **Pedido:** que todas las alertas sean como la de «borrar sala» (también las del diagrama: 401, 400, 422, 409), botón «Desactivar sala» junto a «Borrar sala», una sola barra de disponibilidad según lo elegido, y los equipos como matriz de recuadros con acciones al pulsar.
 - **Decisiones mías:**
@@ -78,8 +77,6 @@ Formato por entrada: **Prompt** → **Qué generó** → **Qué corregí/acepté
   - Las filas se desplazan dentro de un contenedor para que una sala con muchos equipos no alargue la página.
 - **Verificado en el navegador** con un escenario armado por API (dos equipos reservados con horarios distintos y uno en mantenimiento): barras por equipo, aviso de no disponibles, reserva de la sala completa con resumen y rechazo al apartar un equipo dentro de la sala reservada. Después cancelé mis reservas de prueba y restauré el equipo.
 
-=======
->>>>>>> origin/main
 ## 10. Revisión funcional: fecha y borrado de salas (feat/fecha-y-borrado-salas)
 - **Pedido:** fecha de la reserva en DD/MM/AAAA; alerta más visual al borrar una sala con reservas y otra distinta cuando sí se borró.
 - **Decisiones mías:**
