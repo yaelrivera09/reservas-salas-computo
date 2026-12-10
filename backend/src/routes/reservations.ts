@@ -34,11 +34,15 @@ const updateSchema = z
 
 const listSchema = z.object({
   roomId: z.coerce.number().int().positive().optional(),
-  equipmentId: z.coerce.number().int().positive().optional(),
+  // Un id de equipo, o la palabra "room" para ver solo las reservas de sala completa.
+  equipmentId: z.union([z.literal('room'), z.coerce.number().int().positive()]).optional(),
   userId: z.coerce.number().int().positive().optional(),
   status: z.enum(['ACTIVE', 'CANCELLED']).optional(),
   from: instant.optional(),
   to: instant.optional(),
+  // upcoming: las próximas a ocuparse primero (luego las pasadas, de la más reciente a la más antigua)
+  // created_desc / created_asc: por fecha en que se hizo la reserva
+  sort: z.enum(['upcoming', 'created_desc', 'created_asc']).default('upcoming'),
 });
 
 const availabilitySchema = z.object({ from: instant, to: instant });
@@ -63,23 +67,30 @@ reservationsRouter.get('/reservations', requireAuth, async (req, res, next) => {
     const where: Prisma.ReservationWhereInput = {
       userId: isAdmin ? q.userId : req.auth!.sub,
       roomId: q.roomId,
-      equipmentId: q.equipmentId,
+      equipmentId: q.equipmentId === 'room' ? null : q.equipmentId,
       status: q.status,
       // Se devuelven las que intersectan el rango [from, to)
       ...(q.from ? { endAt: { gt: q.from } } : {}),
       ...(q.to ? { startAt: { lt: q.to } } : {}),
     };
-    res.json(
-      await prisma.reservation.findMany({
-        where,
-        orderBy: { startAt: 'asc' },
-        include: {
-          room: { select: { id: true, name: true, timezone: true } },
-          equipment: { select: { id: true, name: true } },
-          ...(isAdmin ? { user: { select: { id: true, name: true, email: true } } } : {}),
-        },
-      }),
-    );
+    const list = await prisma.reservation.findMany({
+      where,
+      orderBy: q.sort === 'created_desc' ? { createdAt: 'desc' } : q.sort === 'created_asc' ? { createdAt: 'asc' } : { startAt: 'asc' },
+      include: {
+        room: { select: { id: true, name: true, timezone: true } },
+        equipment: { select: { id: true, name: true } },
+        ...(isAdmin ? { user: { select: { id: true, name: true, email: true } } } : {}),
+      },
+    });
+    if (q.sort === 'upcoming') {
+      // Las que aún no terminaron van primero (por inicio ascendente); después las pasadas, la más reciente primero.
+      const now = Date.now();
+      const ahead = list.filter((r) => r.endAt.getTime() > now);
+      const past = list.filter((r) => r.endAt.getTime() <= now).reverse();
+      res.json([...ahead, ...past]);
+      return;
+    }
+    res.json(list);
   } catch (e) {
     next(e);
   }
