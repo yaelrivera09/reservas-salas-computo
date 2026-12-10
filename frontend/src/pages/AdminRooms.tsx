@@ -430,7 +430,7 @@ function HoursFields({ rows, onChange }: { rows: HoursState; onChange: (r: Hours
   const set = (d: number, patch: Partial<DayRow>) => onChange({ ...rows, [d]: { ...rows[d], ...patch } });
   return (
     <>
-      <table>
+      <table className="hours-table">
         <tbody>
           {ORDER.map((d) => (
             <tr key={d}>

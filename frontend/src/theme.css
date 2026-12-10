@@ -566,6 +566,35 @@ button:focus-visible {
   min-height: 44px;
   justify-content: center;
 }
+/* En pantallas estrechas, cada día del horario se apila (día arriba, apertura y cierre debajo) para que no ensanche el formulario */
+@media (max-width: 520px) {
+  .hours-table,
+  .hours-table tbody {
+    display: block;
+  }
+  .hours-table tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr)); /* minmax(0,…): que los selectores de hora puedan encoger */
+    gap: 0.4rem 0.5rem;
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .hours-table tr:last-child {
+    border-bottom: 0;
+  }
+  .hours-table td {
+    display: block;
+    padding: 0;
+    border: 0;
+  }
+  .hours-table td:first-child {
+    grid-column: 1 / -1;
+  }
+  .hours-table input[type='time'] {
+    width: 100%;
+    min-width: 0;
+  }
+}
 @keyframes drawer-in {
   from {
     transform: translateX(-100%);
